@@ -1,7 +1,8 @@
 set(CMAKE_CXX_FLAGS_RELEASE "-O2 -DNDEBUG")
 set(CMAKE_C_FLAGS_RELEASE "-O2 -DNDEBUG")
 
-add_compile_definitions(OMEGA_ANDROID=1 _DEFAULT_SOURCE)
+add_compile_definitions(OMEGA_ANDROID=1 _DEFAULT_SOURCE _LIBCPP_AVAILABILITY_HAS_FROM_CHARS_FLOATING_POINT=1)
+)
 add_compile_options(
     -ffp-contract=off
     -fexceptions
