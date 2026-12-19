@@ -61,6 +61,10 @@ endif()
 if(OMEGA_PS5)
     include(cmake/ps5/OmegaPs5.cmake)
 endif()
+if(ANDROID)
+    include(cmake/android/OmegaAndroid.cmake)
+endif()
+
 
 add_library(omega_core
     src/port/platform/worker_pool.cpp
