@@ -735,3 +735,7 @@ endif()
 if(OMEGA_PS5)
     include(cmake/ps5/OmegaPs5Targets.cmake)
 endif()
+if(ANDROID)
+    include(cmake/android/OmegaAndroidTargets.cmake)
+endif()
+
