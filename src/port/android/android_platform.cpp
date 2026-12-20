@@ -1,11 +1,17 @@
 #include "audio_device.hpp"
 #include "gamepad_device.hpp"
 #include "host_window.hpp"
+#include "pacing_probe.hpp"
+#include "win32_ps5.hpp"
+
 #include <sys/resource.h>
+#include <time.h>
+#include <unistd.h>
 #include <cstdio>
 #include <string>
 
 namespace omega {
+
 std::string process_memory_line() {
     rusage usage{};
     getrusage(RUSAGE_SELF, &usage);
@@ -14,6 +20,7 @@ std::string process_memory_line() {
     return std::string(text);
 }
 
+// ---- Audio Device ----
 namespace audio {
 struct Device::Impl {
     Stats stats{};
@@ -47,9 +54,41 @@ void Device::simulate_device_back() {}
 void Device::set_retry_seconds(double seconds) { std::lock_guard lock(public_mutex_); impl_->retry_seconds = seconds; }
 }  // namespace audio
 
+// ---- Gamepad Device ----
 struct GamepadDevice::Impl {};
 GamepadDevice::GamepadDevice(GamepadSimulation*) : impl_(std::make_unique<Impl>()) {}
 GamepadDevice::~GamepadDevice() = default;
 std::optional<GamepadDevice::Reading> GamepadDevice::read() { return std::nullopt; }
 void GamepadDevice::set_vibration(bool, std::uint8_t) {}
+
+// ---- Pacing Probe ----
+int run_pacing_probe(const PacingProbeOptions&) { return 0; }
+
 }  // namespace omega
+
+// ---- Win32 Compatibility Shims ----
+BOOL QueryPerformanceFrequency(LARGE_INTEGER* freq) {
+    if (freq) freq->QuadPart = 1000000000LL;
+    return TRUE;
+}
+
+BOOL QueryPerformanceCounter(LARGE_INTEGER* count) {
+    if (!count) return FALSE;
+    timespec ts{};
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    count->QuadPart = static_cast<LONGLONG>(ts.tv_sec) * 1000000000LL + ts.tv_nsec;
+    return TRUE;
+}
+
+void Sleep(DWORD ms) {
+    usleep(useconds_t(ms) * 1000U);
+}
+
+BOOL PostMessageW(HWND window, UINT message, WPARAM w, LPARAM) {
+    auto* host = static_cast<omega::HostWindow*>(window);
+    if (!host) return FALSE;
+    if (message == WM_SYSKEYDOWN && w == WPARAM(VK_F4)) host->request_close();
+    else if (message == WM_KEYDOWN || message == WM_SYSKEYDOWN) host->post_key(int(w));
+    else return FALSE;
+    return TRUE;
+}
