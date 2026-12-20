@@ -66,29 +66,29 @@ int run_pacing_probe(const PacingProbeOptions&) { return 0; }
 
 }  // namespace omega
 
-// ---- Win32 Compatibility Shims ----
-BOOL QueryPerformanceFrequency(LARGE_INTEGER* freq) {
+// ---- Win32 Compatibility Shims (matching win32_ps5.hpp signatures) ----
+int QueryPerformanceFrequency(LARGE_INTEGER* freq) {
     if (freq) freq->QuadPart = 1000000000LL;
-    return TRUE;
+    return 1;
 }
 
-BOOL QueryPerformanceCounter(LARGE_INTEGER* count) {
-    if (!count) return FALSE;
+int QueryPerformanceCounter(LARGE_INTEGER* count) {
+    if (!count) return 0;
     timespec ts{};
     clock_gettime(CLOCK_MONOTONIC, &ts);
-    count->QuadPart = static_cast<LONGLONG>(ts.tv_sec) * 1000000000LL + ts.tv_nsec;
-    return TRUE;
+    count->QuadPart = static_cast<long long>(ts.tv_sec) * 1000000000LL + ts.tv_nsec;
+    return 1;
 }
 
-void Sleep(DWORD ms) {
+void Sleep(unsigned int ms) {
     usleep(useconds_t(ms) * 1000U);
 }
 
-BOOL PostMessageW(HWND window, UINT message, WPARAM w, LPARAM) {
+bool PostMessageW(void* window, unsigned int message, unsigned long w, long) {
     auto* host = static_cast<omega::HostWindow*>(window);
-    if (!host) return FALSE;
-    if (message == WM_SYSKEYDOWN && w == WPARAM(VK_F4)) host->request_close();
+    if (!host) return false;
+    if (message == WM_SYSKEYDOWN && w == static_cast<unsigned long>(VK_F4)) host->request_close();
     else if (message == WM_KEYDOWN || message == WM_SYSKEYDOWN) host->post_key(int(w));
-    else return FALSE;
-    return TRUE;
+    else return false;
+    return true;
 }
