@@ -39,5 +39,3 @@ jobs:
 
       - name: Build libomega.so
         run: cmake --build build-android --target omega -j$(nproc)
-
-        Upload libomega.so artifact
