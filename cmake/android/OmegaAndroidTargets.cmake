@@ -24,6 +24,7 @@ target_link_libraries(omega_android_platform PUBLIC omega_core log android EGL G
 
 add_library(omega_gfx_gles STATIC
     src/port/android/gfx_gles_android.cpp
+    src/port/android/gfx_gles_shaders.cpp
     src/port/gfx/gfx_render_thread.cpp
 )
 target_compile_definitions(omega_gfx_gles PRIVATE GL_GLEXT_PROTOTYPES=1 EGL_EGLEXT_PROTOTYPES=1 OMEGA_GLES=1)
