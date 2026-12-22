@@ -10,6 +10,14 @@ namespace omega::gfx::gles {
 
 // Compiles and links the first native GLES program. A current EGL/GLES context is required.
 // Throws std::runtime_error with the driver log on any compile or link failure.
-GLuint create_scene_model_program();
+enum class SceneAlphaVariant {
+    normal,
+    no_test,
+    man_fail
+};
+
+// Each variant is a separate linked program, matching the GXM backend's alpha-test
+// specializations. A current EGL/GLES context is required.
+GLuint create_scene_model_program(SceneAlphaVariant variant = SceneAlphaVariant::normal);
 
 }  // namespace omega::gfx::gles
