@@ -14,8 +14,8 @@
 
 #ifdef _WIN32
 #include <windows.h>
-#elif defined(OMEGA_PS5)
-#include "win32_ps5.hpp"   // port-only (132ps5c): QueryPerformanceCounter on the PS5
+#elif defined(OMEGA_PS5) || defined(OMEGA_ANDROID)
+#include "win32_ps5.hpp"   // shared monotonic-clock / Win32 compatibility shim for PS5 and Android
 #else
 #include "win32_vita.hpp"  // port-only (132vt2): QueryPerformanceCounter on the PS Vita
 #endif
