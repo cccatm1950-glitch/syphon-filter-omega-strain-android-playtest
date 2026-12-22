@@ -3,6 +3,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <filesystem>
+#include <exception>
 #include <string>
 #include <vector>
 #include "derived_data.hpp"
