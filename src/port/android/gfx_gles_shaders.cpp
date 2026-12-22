@@ -180,7 +180,7 @@ GLuint compile_shader(GLenum type, const char* source, const char* label, const 
     std::string specializedSource;
     const char* shaderSource = source;
     if (define && *define) {
-        const char* versionEnd = std::char_traits<char>::length("#version 300 es");
+        const std::size_t versionEnd = std::char_traits<char>::length("#version 300 es");
         specializedSource.reserve(std::char_traits<char>::length(source) + std::char_traits<char>::length(define) + 2);
         specializedSource.append(source, versionEnd);
         specializedSource.push_back('\n');
