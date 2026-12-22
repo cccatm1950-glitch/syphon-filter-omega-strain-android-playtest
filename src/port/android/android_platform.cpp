@@ -2,7 +2,7 @@
 #include "gamepad_device.hpp"
 #include "host_window.hpp"
 #include "pacing_probe.hpp"
-#include "win32_ps5.hpp"
+#include "android_win32.hpp"
 
 #include <sys/resource.h>
 #include <time.h>
@@ -68,7 +68,7 @@ int run_pacing_probe(const PacingProbeOptions&) { return 0; }
 
 // ---- Win32 Compatibility Shims ----
 // QueryPerformanceFrequency, QueryPerformanceCounter and Sleep are provided
-// inline by win32_ps5.hpp, which this Android host shares for Win32 API types.
+// inline by android_win32.hpp, the Android-native compatibility header.
 // Keep only the Android-specific message bridge here.
 
 bool PostMessageW(void* window, unsigned int message, unsigned long w, long) {
