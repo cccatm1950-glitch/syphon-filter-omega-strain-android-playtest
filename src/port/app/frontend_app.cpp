@@ -48,8 +48,8 @@
 #include <windows.h>
 #include <psapi.h>
 #include <wrl/client.h>
-#elif defined(OMEGA_PS5)
-#include "win32_ps5.hpp"   // port-only (132ps5c): the PS5 build's stand-ins
+#elif defined(OMEGA_PS5) || defined(OMEGA_ANDROID)
+#include "win32_ps5.hpp"   // shared monotonic-clock / Win32 compatibility shims for PS5 and Android
 #include "ps5_log.hpp"     // port-only (134p5n1): the online start's step trace goes straight to the log
 #else
 #include "win32_vita.hpp"  // port-only (132vt2): the PS Vita build's stand-ins
