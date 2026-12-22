@@ -8,6 +8,7 @@
 #include "derived_data.hpp"
 #include "disc.hpp"
 #include "launcher.hpp"
+#include "windows_hash.hpp"
 
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "OmegaStrain", __VA_ARGS__)
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "OmegaStrain", __VA_ARGS__)
@@ -58,5 +59,26 @@ extern "C" void android_main(struct android_app* app) {
         LOGE("No omega_strain.iso found in %s or /sdcard/omega_strain/", data_root.c_str());
         return;
     }
-    LOGI("Found ISO at %s", iso.c_str());
+
+    try {
+        LOGI("Found ISO at %s; verifying supported disc image", iso.c_str());
+        auto stream = omega::open_verified_iso(iso, OMEGA_ISO_SIZE, OMEGA_ISO_SHA256);
+        omega::DiscImage disc(stream, OMEGA_ISO_SIZE);
+
+        const fs::path derived_folder = fs::path(data_root) / "local" / "derived";
+        const omega::derived::DiscFingerprint fingerprint{
+            OMEGA_ISO_SHA256, OMEGA_BOOT_EXECUTABLE, OMEGA_EXE_SHA256, OMEGA_EXE_SIZE
+        };
+        const auto files = omega::derived::derived_files(derived_folder);
+        if (omega::derived::derived_data_current(files, fingerprint)) {
+            LOGI("Verified ISO; native derived game data is already current");
+        } else {
+            LOGI("Verified ISO; generating native game data in %s", derived_folder.c_str());
+            omega::derived::derive_game_data(disc, fingerprint, derived_folder);
+            LOGI("Native game data generation completed");
+        }
+        LOGI("ISO validation and game-data preparation completed; graphics and game startup are not connected yet");
+    } catch (const std::exception& e) {
+        LOGE("Android game-data preparation failed: %s", e.what());
+    }
 }
