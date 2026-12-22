@@ -203,7 +203,14 @@ GLuint compile_shader(GLenum type, const char* source, const char* label, const 
 
 }  // namespace
 
-GLuint create_scene_model_program() {
+GLuint create_scene_model_program(SceneAlphaVariant variant) {
+    const char* alphaDefine = nullptr;
+    switch (variant) {
+        case SceneAlphaVariant::normal: break;
+        case SceneAlphaVariant::no_test: alphaDefine = "#define OMEGA_NO_ALPHA_TEST 1\\n"; break;
+        case SceneAlphaVariant::man_fail: alphaDefine = "#define OMEGA_MAN_ALPHA_FAIL 1\\n"; break;
+    }
+
     const GLuint vertex = compile_shader(GL_VERTEX_SHADER, scene_vertex_source, "scene vertex shader");
     GLuint fragment = 0;
     GLuint program = 0;
@@ -234,5 +241,4 @@ GLuint create_scene_model_program() {
         throw;
     }
 }
-
 }  // namespace omega::gfx::gles
