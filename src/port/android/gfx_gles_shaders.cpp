@@ -1,6 +1,7 @@
 #include "gfx_gles_shaders.hpp"
 
 #include <stdexcept>
+#include <string_view>
 #include <string>
 #include <vector>
 
@@ -172,11 +173,22 @@ std::string program_log(GLuint program) {
     return std::string(log.data(), static_cast<std::size_t>(written));
 }
 
-GLuint compile_shader(GLenum type, const char* source, const char* label) {
+GLuint compile_shader(GLenum type, const char* source, const char* label, const char* define = nullptr) {
     const GLuint shader = glCreateShader(type);
     if (!shader) throw std::runtime_error(std::string("GLES could not create ") + label);
 
-    glShaderSource(shader, 1, &source, nullptr);
+    std::string specializedSource;
+    const char* shaderSource = source;
+    if (define && *define) {
+        const char* versionEnd = std::char_traits<char>::length("#version 300 es");
+        specializedSource.reserve(std::char_traits<char>::length(source) + std::char_traits<char>::length(define) + 2);
+        specializedSource.append(source, versionEnd);
+        specializedSource.push_back('\n');
+        specializedSource.append(define);
+        specializedSource.append(source + versionEnd);
+        shaderSource = specializedSource.c_str();
+    }
+    glShaderSource(shader, 1, &shaderSource, nullptr);
     glCompileShader(shader);
 
     GLint compiled = GL_FALSE;
@@ -196,7 +208,7 @@ GLuint create_scene_model_program() {
     GLuint fragment = 0;
     GLuint program = 0;
     try {
-        fragment = compile_shader(GL_FRAGMENT_SHADER, scene_fragment_source, "scene fragment shader");
+        fragment = compile_shader(GL_FRAGMENT_SHADER, scene_fragment_source, "scene fragment shader", alphaDefine);
         program = glCreateProgram();
         if (!program) throw std::runtime_error("GLES could not create scene-model program");
 
