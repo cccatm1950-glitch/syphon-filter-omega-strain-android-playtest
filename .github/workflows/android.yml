@@ -3,6 +3,7 @@ name: Build Android Native Core
 on:
   push:
     branches: [ main, master ]
+  pull_request:
   workflow_dispatch:
 
 jobs:
@@ -39,3 +40,11 @@ jobs:
 
       - name: Build libomega.so
         run: cmake --build build-android --target omega -j$(nproc)
+
+      - name: Upload native Android library
+        uses: actions/upload-artifact@v4
+        with:
+          name: libomega-android-arm64-${{ github.sha }}
+          path: build-android/libomega.so
+          if-no-files-found: error
+          retention-days: 14
