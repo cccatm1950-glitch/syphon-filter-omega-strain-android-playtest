@@ -95,7 +95,7 @@ extern "C" void android_main(struct android_app* app) {
         while (!app->destroyRequested) {
             int events = 0;
             android_poll_source* source = nullptr;
-            const int ident = ALooper_pollOnce(host ? 0 : 16, nullptr, &events,
+            const int ident = ALooper_pollOnce(16, nullptr, &events,
                                                reinterpret_cast<void**>(&source));
             if (ident >= 0 && source) source->process(app, source);
 
