@@ -92,6 +92,7 @@ public:
     ~GlesDevice() override {
         programs_.fill(0);
         if (vao_) glDeleteVertexArrays(1, &vao_);
+        if (target_framebuffer_) glDeleteFramebuffers(1, &target_framebuffer_);
     }
     const std::string& name() const override { return name_; }
     Capabilities capabilities() const override { return {}; }
