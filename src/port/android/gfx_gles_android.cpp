@@ -217,10 +217,17 @@ public:
                 throw std::runtime_error("Android GLES: depth clear is not implemented yet");
             case Command::Op::clear_rects: {
                 const auto* rects = reinterpret_cast<const Rect*>(list.arena(c.c));
+                // gfx::Rect coordinates use a top-left origin; GLES scissor coordinates
+                // use a bottom-left origin. Convert against the active viewport so letterbox
+                // bars and clipped render targets are cleared on the intended rows.
+                GLint viewport[4]{};
+                glGetIntegerv(GL_VIEWPORT, viewport);
                 glEnable(GL_SCISSOR_TEST);
                 glClearColor(c.values[0], c.values[1], c.values[2], c.values[3]);
                 for (unsigned i = 0; i < c.count; ++i) {
-                    glScissor(rects[i].left, rects[i].top, rects[i].right - rects[i].left,
+                    const GLint left = rects[i].left;
+                    const GLint bottom = viewport[1] + viewport[3] - rects[i].bottom;
+                    glScissor(left, bottom, rects[i].right - rects[i].left,
                               rects[i].bottom - rects[i].top);
                     glClear(GL_COLOR_BUFFER_BIT);
                 }
