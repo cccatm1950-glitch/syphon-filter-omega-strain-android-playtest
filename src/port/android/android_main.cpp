@@ -5,6 +5,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <filesystem>
+#include <cmath>
 #include <exception>
 #include <memory>
 #include <utility>
