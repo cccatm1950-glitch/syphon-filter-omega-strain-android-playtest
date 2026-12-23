@@ -28,7 +28,7 @@ add_library(omega_gfx_gles STATIC
     src/port/android/gfx_gles_shaders.cpp
     src/port/gfx/gfx_render_thread.cpp
 )
-target_compile_definitions(omega_gfx_gles PRIVATE GL_GLEXT_PROTOTYPES=1 EGL_EGLEXT_PROTOTYPES=1 OMEGA_GLES=1)
+target_compile_definitions(omega_gfx_gles PRIVATE GL_GLEXT_PROTOTYPES=1 EGL_EGLEXT_PROTOTYPES=1 OMEGA_GLES=1 OMEGA_ANDROID=1)
 target_link_libraries(omega_gfx_gles PUBLIC omega_core omega_android_platform)
 
 add_library(omega SHARED
