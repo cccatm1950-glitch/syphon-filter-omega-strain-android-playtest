@@ -7,6 +7,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <filesystem>
+#include <fstream>
 #include <cmath>
 #include <algorithm>
 #include <cstdint>
@@ -42,6 +43,11 @@ std::string get_data_root(android_app* app) {
         return std::string(app->activity->externalDataPath);
     }
     return "/sdcard/omega_strain";
+}
+
+void write_startup_diagnostic(const std::string& data_root, const char* message) {
+    std::ofstream out(data_root + "/startup.log", std::ios::app);
+    if (out) out << message << '\\n';
 }
 
 int android_key_to_vk(int key) {
@@ -277,7 +283,9 @@ extern "C" void android_main(struct android_app* app) {
     LOGI("Syphon Filter: The Omega Strain - Android Native Port starting");
     const std::string data_root = get_data_root(app);
     mkdir(data_root.c_str(), 0777);
+    std::ofstream(data_root + "/startup.log", std::ios::trunc) << "Android launcher started\\n";
     chdir(data_root.c_str());
+    write_startup_diagnostic(data_root, "Waiting for Android native window");
 
     while (!app->window && !app->destroyRequested) {
         int events = 0;
@@ -286,18 +294,22 @@ extern "C" void android_main(struct android_app* app) {
             if (source) source->process(app, source);
         }
     }
-    if (app->destroyRequested) return;
+    if (app->destroyRequested) { write_startup_diagnostic(data_root, "Activity destroyed before window became available"); return; }
+    write_startup_diagnostic(data_root, "Native window available");
 
     const std::string iso = find_iso(data_root);
     if (iso.empty()) {
+        write_startup_diagnostic(data_root, "ERROR: No correctly sized ISO found in searched locations");
         LOGE("No correctly sized omega_strain.iso found. Place the unmodified ISO in the app files folder: %s/omega_strain.iso", data_root.c_str());
         return;
     }
 
     try {
         LOGI("Found ISO at %s; verifying supported disc image", iso.c_str());
+        write_startup_diagnostic(data_root, "ISO candidate found; beginning size and SHA-256 verification");
         auto stream = omega::open_verified_iso(iso, OMEGA_ISO_SIZE, OMEGA_ISO_SHA256);
         omega::DiscImage disc(stream, OMEGA_ISO_SIZE);
+        write_startup_diagnostic(data_root, "ISO verification passed; preparing game data");
 
         const fs::path derived_folder = fs::path(data_root) / "local" / "derived";
         const omega::derived::DiscFingerprint fingerprint{
@@ -312,6 +324,7 @@ extern "C" void android_main(struct android_app* app) {
             LOGI("Native game data generation completed");
         }
         LOGI("ISO validation and game-data preparation completed");
+        write_startup_diagnostic(data_root, "ISO validation and game-data preparation completed");
 
         // Keep EGL and the native window on android_main's looper thread. The
         // HostWindow is destroyed before its EGL surface whenever Android
@@ -337,6 +350,7 @@ extern "C" void android_main(struct android_app* app) {
                 attached_window = app->window;
                 if (attached_window) {
                     if (egl.attach(attached_window)) {
+                        write_startup_diagnostic(data_root, "EGL initialized and native window attached");
                         omega::AndroidWindowDisplay window_display;
                         window_display.display = omega::gfx::create_android_window_display(egl);
                         window_display.width = egl.width();
@@ -367,10 +381,12 @@ extern "C" void android_main(struct android_app* app) {
                         frontend_options.vsync = true;
                         frontend_options.frame_pacing = true;
                         frontend = std::make_unique<omega::FrontendApp>(disc, frontend_options);
+                        write_startup_diagnostic(data_root, "Starting native frontend");
                         LOGI("Android EGL window attached: %ux%u (%s); starting native frontend",
                              egl.width(), egl.height(), egl.description().c_str());
                         const omega::FrontendResult frontend_result = frontend->run();
                         frontend_finished = true;
+                        write_startup_diagnostic(data_root, "Native frontend returned from run loop");
                         if (frontend_result.level) {
                             LOGI("Frontend reached level handoff: %s; in-level runtime is not connected yet",
                                  frontend_result.level->c_str());
@@ -409,6 +425,7 @@ extern "C" void android_main(struct android_app* app) {
         egl.detach();
         LOGI("Android native window loop stopped");
     } catch (const std::exception& e) {
+        write_startup_diagnostic(data_root, (std::string("FATAL: ") + e.what()).c_str());
         LOGE("Android startup failed: %s", e.what());
     }
 }
