@@ -193,7 +193,7 @@ struct AndroidTouchFinger {
     int id = -1;
     TouchRole role = TouchRole::none;
     float start_x = 0.0F, start_y = 0.0F;
-    float x = 0.0F, y = 0.0F;
+    float x = 0.0F, y = 0.0F, radius = 100.0F;
     std::uint16_t button = 0;
     std::size_t pressure = static_cast<std::size_t>(-1);
 };
@@ -214,7 +214,7 @@ void publish_android_touch_state() {
         }
         if (finger.role == TouchRole::left_stick || finger.role == TouchRole::right_stick) {
             axes_active = true;
-            const float radius = std::max(1.0F, finger.start_x * 0.0F + finger.start_y * 0.0F + 100.0F);
+            const float radius = std::max(1.0F, finger.radius);
             const auto x = axis(finger.x - finger.start_x, radius);
             const auto y = axis(finger.y - finger.start_y, radius);
             if (finger.role == TouchRole::left_stick) { pad.left_x = x; pad.left_y = y; }
@@ -305,6 +305,7 @@ int handle_android_input(android_app* app, AInputEvent* event) {
         *finger = {};
         finger->id = id; finger->start_x = finger->x = x; finger->start_y = finger->y = y;
         finger->role = touch_role_for(x, y, width, height);
+        finger->radius = std::min(width, height) * 0.18F;
         assign_touch_button(*finger, x, y, width, height);
         publish_android_touch_state();
         return 1;
