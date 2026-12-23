@@ -91,10 +91,10 @@ public:
 
     std::shared_ptr<Buffer> create_buffer(const BufferDesc& desc, const void* initial, const char* label) override {
         auto out = std::make_shared<GlesBuffer>(desc);
-        glBindBuffer((desc.bind & bind_indices) ? GL_ELEMENT_ARRAY_BUFFER : GL_ARRAY_BUFFER, out->id);
+        glBindBuffer(GL_ARRAY_BUFFER, out->id);
         const GLenum usage = desc.usage == Usage::dynamic ? GL_DYNAMIC_DRAW :
                              desc.usage == Usage::immutable ? GL_STATIC_DRAW : GL_DYNAMIC_DRAW;
-        glBufferData((desc.bind & bind_indices) ? GL_ELEMENT_ARRAY_BUFFER : GL_ARRAY_BUFFER,
+        glBufferData(GL_ARRAY_BUFFER,
                      static_cast<GLsizeiptr>(desc.bytes), initial, usage);
         check_gl(label ? label : "create buffer");
         return out;
@@ -237,10 +237,10 @@ public:
             case Command::Op::set_vertex_buffer: {
                 const GLuint id = buffer(c.objects[0]).id;
                 glBindBuffer(GL_ARRAY_BUFFER, id);
-                glEnableVertexAttribArray(0); glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, c.a, reinterpret_cast<void*>(0));
-                glEnableVertexAttribArray(1); glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, c.a, reinterpret_cast<void*>(sizeof(float) * 2));
-                glEnableVertexAttribArray(2); glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, c.a, reinterpret_cast<void*>(sizeof(float) * 4));
-                glEnableVertexAttribArray(3); glVertexAttribPointer(3, 2, GL_FLOAT, GL_FALSE, c.a, reinterpret_cast<void*>(sizeof(float) * 8));
+                glEnableVertexAttribArray(0); glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, c.a, reinterpret_cast<void*>(static_cast<std::uintptr_t>(c.b)));
+                glEnableVertexAttribArray(1); glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, c.a, reinterpret_cast<void*>(static_cast<std::uintptr_t>(c.b + sizeof(float) * 2)));
+                glEnableVertexAttribArray(2); glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, c.a, reinterpret_cast<void*>(static_cast<std::uintptr_t>(c.b + sizeof(float) * 4)));
+                glEnableVertexAttribArray(3); glVertexAttribPointer(3, 2, GL_FLOAT, GL_FALSE, c.a, reinterpret_cast<void*>(static_cast<std::uintptr_t>(c.b + sizeof(float) * 8)));
                 break;
             }
             case Command::Op::set_index_buffer:
@@ -291,8 +291,9 @@ public:
 
     void write(const Buffer& resource, const void* data, std::size_t bytes, const char* label) override {
         const auto& b = static_cast<const GlesBuffer&>(resource);
-        glBindBuffer(GL_ARRAY_BUFFER, b.id);
-        glBufferSubData(GL_ARRAY_BUFFER, 0, static_cast<GLsizeiptr>(bytes), data);
+        const GLenum target = (b.desc().bind & bind_indices) ? GL_ELEMENT_ARRAY_BUFFER : GL_ARRAY_BUFFER;
+        glBindBuffer(target, b.id);
+        glBufferSubData(target, 0, static_cast<GLsizeiptr>(bytes), data);
         check_gl(label ? label : "write buffer");
     }
     void read(const Texture&, unsigned, const std::function<void(const std::uint8_t*, unsigned)>&,
