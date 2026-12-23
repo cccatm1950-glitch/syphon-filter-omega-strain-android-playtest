@@ -1,5 +1,6 @@
 #include "gfx_device.hpp"
 #include "gfx_gles_shaders.hpp"
+#include "egl_context_android.hpp"
 
 #include <GLES3/gl3.h>
 
@@ -344,10 +345,64 @@ private:
     GLuint vao_ = 0;
 };
 
+class GlesSwapChain final : public SwapChain {
+public:
+    GlesSwapChain(std::shared_ptr<Device> device, gles::AndroidEglContext& context)
+        : device_(std::move(device)), context_(&context) {
+        if (!context_->attached())
+            throw std::runtime_error("Android GLES: an attached EGL window is required");
+        width_ = context_->width();
+        height_ = context_->height();
+    }
+    void size(unsigned& width, unsigned& height, const char*) override {
+        width = width_;
+        height = height_;
+    }
+    std::shared_ptr<Texture> buffer(bool, const char*, const char*) override {
+        TextureDesc desc{};
+        desc.width = width_;
+        desc.height = height_;
+        desc.mips = 1;
+        desc.layers = 1;
+        desc.format = Format::rgba8;
+        desc.usage = Usage::gpu;
+        desc.bind = bind_target;
+        desc.samples = 1;
+        // The default EGL framebuffer is framebuffer zero; it is not a GL texture.
+        return std::make_shared<GlesTexture>(desc);
+    }
+    void resize(unsigned width, unsigned height, const char*) override {
+        if (width != context_->width() || height != context_->height())
+            throw std::runtime_error("Android GLES: resize requires the EGL window surface to be recreated");
+        width_ = width;
+        height_ = height;
+    }
+    Presented present(unsigned, const char* label) override {
+        if (!context_->swap_buffers())
+            throw std::runtime_error(std::string("Android GLES: EGL surface lost during ") +
+                                     (label ? label : "present"));
+        return Presented::ok;
+    }
+private:
+    std::shared_ptr<Device> device_;
+    gles::AndroidEglContext* context_;
+    unsigned width_ = 0, height_ = 0;
+};
+
 }  // namespace
 
 std::shared_ptr<Device> create_offscreen_device(const char* label) {
     return std::make_shared<GlesDevice>(label ? label : "OpenGL ES 3 (current EGL context)");
+}
+
+Display create_android_window_display(gles::AndroidEglContext& context) {
+    context.make_current();
+    Display out;
+    out.backend = context.description();
+    out.device = std::make_shared<GlesDevice>(out.backend);
+    out.swap_chain = std::make_shared<GlesSwapChain>(out.device, context);
+    out.owned = false;
+    return out;
 }
 
 }  // namespace omega::gfx
