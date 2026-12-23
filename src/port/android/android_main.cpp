@@ -27,6 +27,10 @@ int omega_play_entry(int argc, wchar_t** argv);
 namespace {
 namespace fs = std::filesystem;
 
+// Accessed only on android_main's looper thread. Android lifecycle callbacks
+// update the active host before the frontend's next frame.
+omega::HostWindow* g_android_host = nullptr;
+
 std::string get_data_root(android_app* app) {
     if (app && app->activity && app->activity->externalDataPath) {
         return std::string(app->activity->externalDataPath);
@@ -59,6 +63,28 @@ int android_key_to_vk(int key) {
 void handle_android_cmd(android_app*, int32_t command) {
     if (command == APP_CMD_LOST_FOCUS || command == APP_CMD_PAUSE || command == APP_CMD_TERM_WINDOW)
         omega::clear_android_key_state();
+
+    if (!g_android_host) return;
+    switch (command) {
+    case APP_CMD_GAINED_FOCUS:
+        g_android_host->simulate_focus(true);
+        break;
+    case APP_CMD_LOST_FOCUS:
+        g_android_host->simulate_focus(false);
+        break;
+    case APP_CMD_PAUSE:
+        g_android_host->set_application_paused(true);
+        break;
+    case APP_CMD_RESUME:
+        g_android_host->set_application_paused(false);
+        break;
+    case APP_CMD_TERM_WINDOW:
+        // The frontend must leave its render loop before EGL is detached.
+        g_android_host->request_close();
+        break;
+    default:
+        break;
+    }
 }
 int handle_android_input(android_app*, AInputEvent* event) {
     if (AInputEvent_getType(event) != AINPUT_EVENT_TYPE_KEY) return 0;
@@ -140,6 +166,7 @@ extern "C" void android_main(struct android_app* app) {
             if (ident >= 0 && source) source->process(app, source);
 
             if (app->window != attached_window) {
+                g_android_host = nullptr;
                 host.reset();
                 egl.detach();
                 attached_window = app->window;
@@ -151,6 +178,7 @@ extern "C" void android_main(struct android_app* app) {
                         window_display.height = egl.height();
                         omega::set_android_window_display(std::move(window_display));
                         host = std::make_unique<omega::HostWindow>();
+                        g_android_host = host.get();
                         LOGI("Android EGL window attached: %ux%u (%s)",
                              egl.width(), egl.height(), egl.description().c_str());
                     } else {
@@ -167,12 +195,14 @@ extern "C" void android_main(struct android_app* app) {
                     host->present();
                 } catch (const std::exception& e) {
                     LOGE("Android EGL present failed; waiting for window recreation: %s", e.what());
+                    g_android_host = nullptr;
                     host.reset();
                     egl.detach();
                     attached_window = nullptr;
                 }
             }
         }
+        g_android_host = nullptr;
         host.reset();
         egl.detach();
         LOGI("Android native window loop stopped");
