@@ -20,4 +20,7 @@ enum class SceneAlphaVariant {
 // specializations. A current EGL/GLES context is required.
 GLuint create_scene_model_program(SceneAlphaVariant variant = SceneAlphaVariant::normal);
 
+// GUI-only program used by the Android front-end milestone.
+GLuint create_gui_program();
+
 }  // namespace omega::gfx::gles
