@@ -22,6 +22,10 @@ void set_android_key_state(int virtual_key, bool down) {
     std::lock_guard lock(g_android_keys_mutex);
     g_android_keys[static_cast<std::size_t>(virtual_key)] = down;
 }
+void clear_android_key_state() {
+    std::lock_guard lock(g_android_keys_mutex);
+    g_android_keys.fill(false);
+}
 KeyboardState android_keyboard_state() {
     std::lock_guard lock(g_android_keys_mutex);
     return g_android_keys;
