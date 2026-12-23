@@ -1,14 +1,19 @@
 #include <android/log.h>
 #include <android_native_app_glue.h>
+#include <android/native_window.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <filesystem>
 #include <exception>
+#include <memory>
 #include <string>
 #include <vector>
 #include "derived_data.hpp"
 #include "disc.hpp"
 #include "launcher.hpp"
+#include "egl_context_android.hpp"
+#include "gfx_gles_android.hpp"
+#include "host_window.hpp"
 #include "windows_hash.hpp"
 
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "OmegaStrain", __VA_ARGS__)
@@ -78,8 +83,47 @@ extern "C" void android_main(struct android_app* app) {
             omega::derived::derive_game_data(disc, fingerprint, derived_folder);
             LOGI("Native game data generation completed");
         }
-        LOGI("ISO validation and game-data preparation completed; graphics and game startup are not connected yet");
+        LOGI("ISO validation and game-data preparation completed");
+
+        // Keep EGL and the native window on android_main's looper thread. The
+        // HostWindow is destroyed before its EGL surface whenever Android
+        // removes or replaces the native window.
+        omega::gfx::gles::AndroidEglContext egl;
+        ANativeWindow* attached_window = nullptr;
+        std::unique_ptr<omega::HostWindow> host;
+        while (!app->destroyRequested) {
+            int events = 0;
+            android_poll_source* source = nullptr;
+            const int ident = ALooper_pollOnce(host ? 0 : 16, nullptr, &events,
+                                               reinterpret_cast<void**>(&source));
+            if (ident >= 0 && source) source->process(app, source);
+
+            if (app->window != attached_window) {
+                host.reset();
+                egl.detach();
+                attached_window = app->window;
+                if (attached_window) {
+                    if (egl.attach(attached_window)) {
+                        omega::AndroidWindowDisplay window_display;
+                        window_display.display = omega::gfx::create_android_window_display(egl);
+                        window_display.width = egl.width();
+                        window_display.height = egl.height();
+                        omega::set_android_window_display(std::move(window_display));
+                        host = std::make_unique<omega::HostWindow>();
+                        LOGI("Android EGL window attached: %ux%u (%s)",
+                             egl.width(), egl.height(), egl.description().c_str());
+                    }
+                } else {
+                    LOGI("Android EGL window detached");
+                }
+            }
+
+            if (host) host->present();
+        }
+        host.reset();
+        egl.detach();
+        LOGI("Android native window loop stopped");
     } catch (const std::exception& e) {
-        LOGE("Android game-data preparation failed: %s", e.what());
+        LOGE("Android startup failed: %s", e.what());
     }
 }
