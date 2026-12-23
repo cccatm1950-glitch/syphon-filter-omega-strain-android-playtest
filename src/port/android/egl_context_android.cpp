@@ -23,6 +23,7 @@ AndroidEglContext::AndroidEglContext() {
  if(eglChooseConfig(display_,attrs,&config_,1,&count)!=EGL_TRUE||count!=1){
   const auto e=eglGetError();eglTerminate(display_);display_=EGL_NO_DISPLAY;throw std::runtime_error(error_text("eglChooseConfig",e));
  }
+ check(eglBindAPI(EGL_OPENGL_ES_API), "eglBindAPI(OpenGL ES)");
  const EGLint ctx[]={EGL_CONTEXT_CLIENT_VERSION,3,EGL_NONE};
  context_=eglCreateContext(display_,config_,EGL_NO_CONTEXT,ctx);
  if(context_==EGL_NO_CONTEXT){const auto e=eglGetError();eglTerminate(display_);display_=EGL_NO_DISPLAY;throw std::runtime_error(error_text("eglCreateContext",e));}
@@ -36,6 +37,10 @@ bool AndroidEglContext::attach(ANativeWindow* w){
  detach(); if(!w)return false;
  const int width=ANativeWindow_getWidth(w),height=ANativeWindow_getHeight(w);
  if(width<=0||height<=0)return false;
+ EGLint visual=0;
+ check(eglGetConfigAttrib(display_,config_,EGL_NATIVE_VISUAL_ID,&visual),"eglGetConfigAttrib(EGL_NATIVE_VISUAL_ID)");
+ check(ANativeWindow_setBuffersGeometry(w,width,height,visual)==0?EGL_TRUE:EGL_FALSE,
+       "ANativeWindow_setBuffersGeometry");
  ANativeWindow_acquire(w);window_=w;
  surface_=eglCreateWindowSurface(display_,config_,window_,nullptr);
  if(surface_==EGL_NO_SURFACE){const auto e=eglGetError();ANativeWindow_release(window_);window_=nullptr;throw std::runtime_error(error_text("eglCreateWindowSurface",e));}
