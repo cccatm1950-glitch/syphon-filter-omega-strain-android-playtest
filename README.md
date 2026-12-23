@@ -51,7 +51,7 @@ same mission works completely on every platform.
 | Windows | Direct3D 11 is the default/reference renderer; optional Vulkan 1.3. Gamepads, keyboard and mouse are supported |
 | PS Vita | vitaGL and native GXM builds share the gameplay core. Hardware compatibility, in-level performance and memory use remain work in progress |
 | PS5 | Experimental homebrew folder title `PPSA99720`, with a native platform layer and OpenGL renderer; not an official retail-console package |
-| Android | Experimental ARM64 NativeActivity / EGL / OpenGL ES target; frontend integration is in progress. In-level runtime, gameplay touch controls and audio output are not complete; basic tap/swipe front-end menu navigation is implemented but still awaiting a verified Android build. |
+| Android | Experimental ARM64 NativeActivity / EGL / OpenGL ES target; frontend integration is in progress. In-level runtime, gameplay touch controls and audio output are not complete; basic tap/swipe front-end menu navigation and initial Android gamepad button mapping are implemented but still awaiting a verified Android build. |
 
 ## What does not work yet
 
