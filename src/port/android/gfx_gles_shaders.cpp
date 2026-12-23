@@ -241,4 +241,61 @@ GLuint create_scene_model_program(SceneAlphaVariant variant) {
         throw;
     }
 }
+
+namespace {
+constexpr char gui_vertex_source[] = R"glsl(#version 300 es
+precision highp float;
+layout(location = 0) in vec2 position;
+layout(location = 1) in vec2 uv;
+layout(location = 2) in vec4 colour;
+layout(location = 3) in vec2 depth;
+out highp vec2 vUv;
+out highp vec4 vColour;
+void main() {
+    gl_Position = vec4(position.x / 320.0, position.y / 224.0, depth.x, depth.y);
+    vUv = uv;
+    vColour = colour;
+}
+)glsl";
+
+constexpr char gui_fragment_source[] = R"glsl(#version 300 es
+precision highp float;
+in highp vec2 vUv;
+in highp vec4 vColour;
+uniform sampler2D imageTexture;
+layout(location = 0) out vec4 fragmentColor;
+void main() {
+    fragmentColor = clamp(texture(imageTexture, vUv) * vColour, 0.0, 1.0);
+}
+)glsl";
+}  // namespace
+
+GLuint create_gui_program() {
+    const GLuint vertex = compile_shader(GL_VERTEX_SHADER, gui_vertex_source, "GUI vertex shader");
+    GLuint fragment = 0;
+    GLuint program = 0;
+    try {
+        fragment = compile_shader(GL_FRAGMENT_SHADER, gui_fragment_source, "GUI fragment shader");
+        program = glCreateProgram();
+        if (!program) throw std::runtime_error("GLES could not create GUI program");
+        glAttachShader(program, vertex);
+        glAttachShader(program, fragment);
+        glLinkProgram(program);
+        GLint linked = GL_FALSE;
+        glGetProgramiv(program, GL_LINK_STATUS, &linked);
+        if (linked != GL_TRUE)
+            throw std::runtime_error("GLES GUI program link failed: " + program_log(program));
+        glDetachShader(program, vertex);
+        glDetachShader(program, fragment);
+        glDeleteShader(vertex);
+        glDeleteShader(fragment);
+        return program;
+    } catch (...) {
+        if (program) glDeleteProgram(program);
+        if (fragment) glDeleteShader(fragment);
+        glDeleteShader(vertex);
+        throw;
+    }
+}
+
 }  // namespace omega::gfx::gles
