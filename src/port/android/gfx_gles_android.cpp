@@ -204,10 +204,51 @@ public:
         for (const Command& c : list.commands()) {
             switch (c.op) {
             case Command::Op::set_targets: {
-                if (c.count > 1 || c.objects[2])
-                    throw std::runtime_error("Android GLES: multiple colour targets and depth attachments are not implemented");
-                if (!c.count || !c.objects[0]) glBindFramebuffer(GL_FRAMEBUFFER, 0);
-                else glBindFramebuffer(GL_FRAMEBUFFER, texture(c.objects[0]).framebuffer);
+                // The initial Android backend supports one colour attachment plus an
+                // optional depth/stencil attachment. GLES requires these attachments
+                // to be bound to the same framebuffer for depth-tested rendering.
+                if (c.count > 1)
+                    throw std::runtime_error("Android GLES: multiple colour targets are not implemented");
+
+                const GlesTexture* colour = (c.count && c.objects[0])
+                    ? &texture(c.objects[0]) : nullptr;
+                const GlesTexture* depth = c.objects[2]
+                    ? &texture(c.objects[2]) : nullptr;
+
+                // A null texture or the swap-chain texture denotes EGL framebuffer zero.
+                if ((!colour || !colour->id) && !depth) {
+                    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+                    break;
+                }
+                if (colour && !colour->id) {
+                    // The EGL surface already owns its depth buffer; it cannot be
+                    // combined with an application texture in a user-created FBO.
+                    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+                    break;
+                }
+
+                if (!target_framebuffer_)
+                    glGenFramebuffers(1, &target_framebuffer_);
+                glBindFramebuffer(GL_FRAMEBUFFER, target_framebuffer_);
+
+                if (colour) {
+                    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                                           GL_TEXTURE_2D, colour->id, 0);
+                    const GLenum draw_buffer = GL_COLOR_ATTACHMENT0;
+                    glDrawBuffers(1, &draw_buffer);
+                    glReadBuffer(GL_COLOR_ATTACHMENT0);
+                } else {
+                    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                                           GL_TEXTURE_2D, 0, 0);
+                    const GLenum no_colour_buffer = GL_NONE;
+                    glDrawBuffers(1, &no_colour_buffer);
+                    glReadBuffer(GL_NONE);
+                }
+
+                glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT,
+                                       GL_TEXTURE_2D, depth ? depth->id : 0, 0);
+                if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+                    throw std::runtime_error("Android GLES: incomplete combined colour/depth framebuffer");
                 break;
             }
             case Command::Op::set_viewport:
@@ -393,7 +434,7 @@ public:
 private:
     std::string name_;
     std::array<GLuint, program_count> programs_{};
-    GLuint vao_ = 0;
+    GLuint vao_ = 0;\n    GLuint target_framebuffer_ = 0;
 };
 
 class GlesSwapChain final : public SwapChain {
