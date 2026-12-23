@@ -1,7 +1,7 @@
 # Syphon Filter: The Omega Strain — native port (play-test build)
 
 An unofficial native port of the PlayStation 2 game *Syphon Filter: The Omega Strain* (2004) for **Windows**,
-**PS Vita** (vitaGL and native GXM), and **experimental PS5 homebrew**. It is **not an emulator**: the game's systems
+**PS Vita** (vitaGL and native GXM), **experimental PS5 homebrew**, and an **experimental native Android target**. It is **not an emulator**: the game's systems
 are rebuilt in portable C++ from the original USA executable.
 
 **This is a work-in-progress playtest, not a finished replacement for the PS2 release.** Mission coverage,
@@ -24,6 +24,7 @@ After a successful build of `main`, download the newest **prerelease** from this
 | `OmegaStrain-windows.zip` | Extract the `OmegaStrain` folder, then start `OmegaStrain.exe` inside it. |
 | `OmegaStrain-vita-GXM.vpk` | Install the GXM renderer build (title SFOS00004) with VitaShell. |
 | `OmegaStrain-ps5-PPSA99720.zip` | Extract the `PPSA99720` folder title for PS5 homebrew. |
+| Android debug APK | Download the `omega-strain-android-arm64-debug-...` artifact from a successful run of this repository's **Android** workflow. It is an experimental test build, not a full playable release. |
 
 The Vita vitaGL package is available from a successful
 [Build workflow run](https://github.com/zm2283145/syphon-filter-omega-strain-playtest/actions/workflows/build.yml),
@@ -50,6 +51,7 @@ same mission works completely on every platform.
 | Windows | Direct3D 11 is the default/reference renderer; optional Vulkan 1.3. Gamepads, keyboard and mouse are supported |
 | PS Vita | vitaGL and native GXM builds share the gameplay core. Hardware compatibility, in-level performance and memory use remain work in progress |
 | PS5 | Experimental homebrew folder title `PPSA99720`, with a native platform layer and OpenGL renderer; not an official retail-console package |
+| Android | Experimental ARM64 NativeActivity / EGL / OpenGL ES target; frontend integration is in progress. In-level runtime, touchscreen controls and audio output are not complete. |
 
 ## What does not work yet
 
@@ -97,6 +99,21 @@ needs it too).
 on each panel, top-left is L2, top-right R2, bottom-left L3 and bottom-right R3. Either panel can be turned off in
 `ux0:data/omega_strain/vita_input.ini`. START + SELECT quits, and SELECT with R held shows the frame-rate overlay.
 Settings use the PC's format in `ux0:data/omega_strain/port_settings.txt` (for example `aspect=pillarbox`).
+
+## Playing on Android (experimental)
+
+The Android workflow produces an ARM64 debug APK for testing. Install it on a 64-bit Android device, then place
+your own supported USA disc image at:
+
+`Android/data/com.syphonfilter.omegastrain/files/omega_strain.iso`
+
+This is the app-specific external files folder; the app also checks its legacy `/sdcard/omega_strain/` and
+`Download/` locations where Android permissions allow. The first start verifies the disc and prepares derived
+data locally. No disc image or extracted game assets are included.
+
+**Important:** this is an early native frontend integration test. The in-level mission runtime, touchscreen
+controls and Android audio output are not yet complete, so this APK is not yet a full playable port. Download
+the APK from the Android workflow's Artifacts section, not from **Code > Download ZIP**.
 
 ## Playing on PS5 (experimental homebrew)
 
