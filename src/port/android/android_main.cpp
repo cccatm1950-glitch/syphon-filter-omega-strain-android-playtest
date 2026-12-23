@@ -176,6 +176,20 @@ extern "C" void android_main(struct android_app* app) {
                         window_display.display = omega::gfx::create_android_window_display(egl);
                         window_display.width = egl.width();
                         window_display.height = egl.height();
+                        window_display.pump_events = [app]() {
+                            for (;;) {
+                                int pending_events = 0;
+                                android_poll_source* pending_source = nullptr;
+                                const int pending = ALooper_pollOnce(0, nullptr, &pending_events,
+                                    reinterpret_cast<void**>(&pending_source));
+                                if (pending_source) {
+                                    pending_source->process(app, pending_source);
+                                    continue;
+                                }
+                                if (pending == ALOOPER_POLL_TIMEOUT || pending == ALOOPER_POLL_WAKE || pending < 0) break;
+                                break;
+                            }
+                        };
                         omega::set_android_window_display(std::move(window_display));
                         host = std::make_unique<omega::HostWindow>();
                         g_android_host = host.get();
