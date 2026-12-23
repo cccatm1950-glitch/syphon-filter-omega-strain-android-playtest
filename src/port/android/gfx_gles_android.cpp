@@ -43,7 +43,13 @@ public:
 class GlesBlend final : public BlendState { public: BlendDesc desc; };
 class GlesDepth final : public DepthState { public: DepthDesc desc; };
 class GlesRaster final : public RasterState { public: RasterDesc desc; };
-class GlesSampler final : public SamplerState { public: SamplerDesc desc; };
+class GlesSampler final : public SamplerState {
+public:
+    explicit GlesSampler(const SamplerDesc& value) : desc(value) { glGenSamplers(1, &id); }
+    ~GlesSampler() override { if (id) glDeleteSamplers(1, &id); }
+    SamplerDesc desc;
+    GLuint id = 0;
+};
 
 const GlesTexture& texture(const void* p) {
     if (!p) throw std::runtime_error("Android GLES: null texture");
@@ -150,8 +156,31 @@ public:
     std::shared_ptr<RasterState> create_raster(const RasterDesc& desc, const char*) override {
         auto out = std::make_shared<GlesRaster>(); out->desc = desc; return out;
     }
-    std::shared_ptr<SamplerState> create_sampler(const SamplerDesc& desc, const char*) override {
-        auto out = std::make_shared<GlesSampler>(); out->desc = desc; return out;
+    std::shared_ptr<SamplerState> create_sampler(const SamplerDesc& desc, const char* label) override {
+        auto out = std::make_shared<GlesSampler>(desc);
+        const bool mipmapped = desc.max_lod > 0.0F;
+        GLint min_filter = GL_LINEAR;
+        GLint mag_filter = GL_LINEAR;
+        if (desc.filter == Filter::point) {
+            min_filter = mipmapped ? GL_NEAREST_MIPMAP_NEAREST : GL_NEAREST;
+            mag_filter = GL_NEAREST;
+        } else if (desc.filter == Filter::min_point_mag_linear) {
+            min_filter = mipmapped ? GL_NEAREST_MIPMAP_LINEAR : GL_NEAREST;
+            mag_filter = GL_LINEAR;
+        } else {
+            min_filter = mipmapped ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR;
+            mag_filter = GL_LINEAR;
+        }
+        glSamplerParameteri(out->id, GL_TEXTURE_MIN_FILTER, min_filter);
+        glSamplerParameteri(out->id, GL_TEXTURE_MAG_FILTER, mag_filter);
+        const GLint address = desc.address == Address::wrap ? GL_REPEAT : GL_CLAMP_TO_EDGE;
+        glSamplerParameteri(out->id, GL_TEXTURE_WRAP_S, address);
+        glSamplerParameteri(out->id, GL_TEXTURE_WRAP_T, address);
+        glSamplerParameterf(out->id, GL_TEXTURE_MIN_LOD, 0.0F);
+        glSamplerParameterf(out->id, GL_TEXTURE_MAX_LOD, desc.max_lod);
+        glSamplerParameteri(out->id, GL_TEXTURE_COMPARE_MODE, GL_NONE);
+        check_gl(label ? label : "create sampler");
+        return out;
     }
 
     void prepare(Program program) override {
@@ -247,8 +276,14 @@ public:
                 glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, buffer(c.objects[0]).id);
                 break;
             case Command::Op::set_constants:
-            case Command::Op::set_sampler:
                 break;
+            case Command::Op::set_sampler: {
+                const auto* sampler = c.objects[0]
+                    ? static_cast<const GlesSampler*>(static_cast<const SamplerState*>(c.objects[0]))
+                    : nullptr;
+                glBindSampler(c.slot, sampler ? sampler->id : 0);
+                break;
+            }
             case Command::Op::set_textures:
                 for (unsigned i = 0; i < c.count; ++i) {
                     glActiveTexture(GL_TEXTURE0 + c.slot + i);
