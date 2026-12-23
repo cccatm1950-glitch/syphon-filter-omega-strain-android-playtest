@@ -398,8 +398,12 @@ private:
 
 }  // namespace
 
+// Hidden/offscreen GUI captures require a separate EGL pbuffer context. The Android
+// window backend does not create one yet; fail explicitly rather than leave an
+// unresolved backend symbol or accidentally use a window-bound context.
 std::shared_ptr<Device> create_offscreen_device(const char* label) {
-    return std::make_shared<GlesDevice>(label ? label : "OpenGL ES 3 (current EGL context)");
+    throw std::runtime_error(std::string("Android GLES: offscreen device is not available: ") +
+                             (label ? label : "unnamed request"));
 }
 
 Display create_android_window_display(gles::AndroidEglContext& context) {
@@ -412,12 +416,5 @@ Display create_android_window_display(gles::AndroidEglContext& context) {
     return out;
 }
 
-// Hidden/offscreen GUI captures require a separate EGL pbuffer context. The Android
-// window backend does not create one yet; fail explicitly rather than leave an
-// unresolved backend symbol or accidentally use a window-bound context.
-std::shared_ptr<Device> create_offscreen_device(const char* label) {
-    throw std::runtime_error(std::string("Android GLES: offscreen device is not available: ") +
-                             (label ? label : "unnamed request"));
-}
 
 }  // namespace omega::gfx
