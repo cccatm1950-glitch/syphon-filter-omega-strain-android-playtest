@@ -153,6 +153,9 @@ extern "C" void android_main(struct android_app* app) {
                         host = std::make_unique<omega::HostWindow>();
                         LOGI("Android EGL window attached: %ux%u (%s)",
                              egl.width(), egl.height(), egl.description().c_str());
+                    } else {
+                        LOGE("Android EGL attach failed; will retry when the window is available");
+                        attached_window = nullptr;
                     }
                 } else {
                     LOGI("Android EGL window detached");
