@@ -2,6 +2,9 @@
 
 #include "gamepad_reports.hpp"
 #include "port_settings.hpp"
+#ifdef OMEGA_ANDROID
+#include "../android/android_input.hpp"
+#endif
 
 #include <algorithm>
 #include <cctype>
@@ -375,6 +378,9 @@ std::vector<std::string> bindings_using_reserved_keys(const BindingSet& set, con
 }
 
 KeyboardState host_keyboard_state() {
+#ifdef OMEGA_ANDROID
+    return android_keyboard_state();
+#else
     KeyboardState keys{};
 #ifdef _WIN32
     for (int vk = 1; vk < 256; ++vk) keys[static_cast<std::size_t>(vk)] = (GetAsyncKeyState(vk) & 0x8000) != 0;
@@ -382,6 +388,7 @@ KeyboardState host_keyboard_state() {
     if (keys[0x12]) keys[0x0d] = false;
 #endif
     return keys;
+#endif
 }
 
 }  // namespace omega
