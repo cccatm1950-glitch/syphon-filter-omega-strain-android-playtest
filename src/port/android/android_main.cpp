@@ -10,6 +10,7 @@
 #include <fstream>
 #include <cmath>
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <exception>
 #include <memory>
@@ -187,25 +188,80 @@ void handle_android_cmd(android_app*, int32_t command) {
         break;
     }
 }
-struct AndroidTouchState {
-    bool active = false;
-    bool swiping = false;
+enum class TouchRole : std::uint8_t { none, left_stick, right_stick, dpad, face, shoulders, menu };
+struct AndroidTouchFinger {
+    int id = -1;
+    TouchRole role = TouchRole::none;
     float start_x = 0.0F, start_y = 0.0F;
-    int direction_key = 0;
+    float x = 0.0F, y = 0.0F;
+    std::uint16_t button = 0;
+    std::size_t pressure = static_cast<std::size_t>(-1);
 };
-AndroidTouchState g_android_touch;
+std::array<AndroidTouchFinger, 10> g_android_touch_fingers{};
 
-void release_android_touch() {
-    if (!g_android_touch.active) return;
-    if (g_android_touch.swiping) {
-        if (g_android_touch.direction_key) omega::set_android_key_state(g_android_touch.direction_key, false);
-    } else {
-        omega::set_android_key_state(0x0d, false); // Enter / confirm
+void publish_android_touch_state() {
+    omega::Ds2Pad pad{};
+    bool axes_active = false;
+    const auto axis = [](float delta, float radius) {
+        const float v = std::max(-1.0F, std::min(1.0F, delta / radius));
+        return static_cast<std::uint8_t>(std::lround((v + 1.0F) * 127.5F));
+    };
+    for (const auto& finger : g_android_touch_fingers) {
+        if (finger.id < 0) continue;
+        if (finger.button) {
+            pad.held |= finger.button;
+            if (finger.pressure < pad.pressure.size()) pad.pressure[finger.pressure] = 0xff;
+        }
+        if (finger.role == TouchRole::left_stick || finger.role == TouchRole::right_stick) {
+            axes_active = true;
+            const float radius = std::max(1.0F, finger.start_x * 0.0F + finger.start_y * 0.0F + 100.0F);
+            const auto x = axis(finger.x - finger.start_x, radius);
+            const auto y = axis(finger.y - finger.start_y, radius);
+            if (finger.role == TouchRole::left_stick) { pad.left_x = x; pad.left_y = y; }
+            else { pad.right_x = x; pad.right_y = y; }
+        }
     }
-    g_android_touch = {};
+    omega::set_android_virtual_gamepad_state(pad, axes_active);
 }
-
-int handle_android_input(android_app*, AInputEvent* event) {
+void release_android_touch() {
+    for (auto& finger : g_android_touch_fingers) finger = {};
+    omega::clear_android_virtual_gamepad_state();
+}
+TouchRole touch_role_for(float x, float y, float width, float height) {
+    if (y < height * 0.18F) return TouchRole::shoulders;
+    if (x > width * 0.34F && x < width * 0.66F && y < height * 0.35F) return TouchRole::menu;
+    if (x < width * 0.42F && y < height * 0.56F) return TouchRole::dpad;
+    if (x < width * 0.48F && y >= height * 0.56F) return TouchRole::left_stick;
+    if (x >= width * 0.52F && y >= height * 0.56F) return TouchRole::right_stick;
+    return TouchRole::face;
+}
+void assign_touch_button(AndroidTouchFinger& finger, float x, float y, float width, float height) {
+    const float nx = x / std::max(1.0F, width);
+    const float ny = y / std::max(1.0F, height);
+    switch (finger.role) {
+    case TouchRole::dpad:
+        if (ny < 0.43F) { finger.button = omega::ds2::up; finger.pressure = omega::ds2::p_up; }
+        else if (ny > 0.49F) { finger.button = omega::ds2::down; finger.pressure = omega::ds2::p_down; }
+        else if (nx < 0.19F) { finger.button = omega::ds2::left; finger.pressure = omega::ds2::p_left; }
+        else { finger.button = omega::ds2::right; finger.pressure = omega::ds2::p_right; }
+        break;
+    case TouchRole::face:
+        if (ny < 0.36F) { finger.button = omega::ds2::triangle; finger.pressure = omega::ds2::p_triangle; }
+        else if (nx > 0.82F) { finger.button = omega::ds2::circle; finger.pressure = omega::ds2::p_circle; }
+        else if (ny > 0.49F) { finger.button = omega::ds2::cross; finger.pressure = omega::ds2::p_cross; }
+        else { finger.button = omega::ds2::square; finger.pressure = omega::ds2::p_square; }
+        break;
+    case TouchRole::shoulders:
+        if (nx < 0.5F) { finger.button = omega::ds2::l1; finger.pressure = omega::ds2::p_l1; }
+        else { finger.button = omega::ds2::r1; finger.pressure = omega::ds2::p_r1; }
+        break;
+    case TouchRole::menu:
+        finger.button = nx < 0.5F ? omega::ds2::select : omega::ds2::start;
+        break;
+    default: break;
+    }
+}
+int handle_android_input(android_app* app, AInputEvent* event) {
     const int type = AInputEvent_getType(event);
     if (type == AINPUT_EVENT_TYPE_KEY) {
         const int key = AKeyEvent_getKeyCode(event);
@@ -215,10 +271,7 @@ int handle_android_input(android_app*, AInputEvent* event) {
         if (is_android_gamepad_source(AInputEvent_getSource(event))) {
             std::size_t pressure_index = static_cast<std::size_t>(-1);
             const std::uint16_t button = android_key_to_ds2(key, pressure_index);
-            if (button) {
-                omega::set_android_gamepad_button(button, pressure_index, down);
-                return 1;
-            }
+            if (button) { omega::set_android_gamepad_button(button, pressure_index, down); return 1; }
         }
         const int vk = android_key_to_vk(key);
         if (!vk) return 0;
@@ -227,35 +280,54 @@ int handle_android_input(android_app*, AInputEvent* event) {
     }
     if (type != AINPUT_EVENT_TYPE_MOTION) return 0;
     if (handle_android_joystick_motion(event)) return 1;
-
-    const int action = AMotionEvent_getAction(event) & AMOTION_EVENT_ACTION_MASK;
-    if (action == AMOTION_EVENT_ACTION_DOWN) {
-        release_android_touch();
-        g_android_touch.active = true;
-        g_android_touch.start_x = AMotionEvent_getX(event, 0);
-        g_android_touch.start_y = AMotionEvent_getY(event, 0);
-        omega::set_android_key_state(0x0d, true); // A tap confirms the focused menu item.
-        return 1;
-    }
-    if (!g_android_touch.active) return 0;
-    if (action == AMOTION_EVENT_ACTION_MOVE) {
-        const float dx = AMotionEvent_getX(event, 0) - g_android_touch.start_x;
-        const float dy = AMotionEvent_getY(event, 0) - g_android_touch.start_y;
-        if (!g_android_touch.swiping && (dx * dx + dy * dy) >= 48.0F * 48.0F) {
-            omega::set_android_key_state(0x0d, false);
-            g_android_touch.swiping = true;
-            if (std::abs(dx) >= std::abs(dy))
-                g_android_touch.direction_key = dx < 0.0F ? 0x25 : 0x27;
-            else
-                g_android_touch.direction_key = dy < 0.0F ? 0x26 : 0x28;
-            omega::set_android_key_state(g_android_touch.direction_key, true);
+    const int source = AInputEvent_getSource(event);
+    if ((source & AINPUT_SOURCE_TOUCHSCREEN) != AINPUT_SOURCE_TOUCHSCREEN) return 0;
+    const int raw_action = AMotionEvent_getAction(event);
+    const int action = raw_action & AMOTION_EVENT_ACTION_MASK;
+    const std::size_t action_index = (raw_action & AMOTION_EVENT_ACTION_POINTER_INDEX_MASK) >>
+                                     AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT;
+    const float width = app && app->window ? float(ANativeWindow_getWidth(app->window)) : 1.0F;
+    const float height = app && app->window ? float(ANativeWindow_getHeight(app->window)) : 1.0F;
+    const auto find_finger = [](int id) -> AndroidTouchFinger* {
+        for (auto& finger : g_android_touch_fingers) if (finger.id == id) return &finger;
+        return nullptr;
+    };
+    if (action == AMOTION_EVENT_ACTION_DOWN || action == AMOTION_EVENT_ACTION_POINTER_DOWN) {
+        if (action_index >= AMotionEvent_getPointerCount(event)) return 0;
+        const int id = AMotionEvent_getPointerId(event, action_index);
+        auto* finger = find_finger(id);
+        if (!finger) {
+            for (auto& slot : g_android_touch_fingers) if (slot.id < 0) { finger = &slot; break; }
         }
+        if (!finger) return 1;
+        const float x = AMotionEvent_getX(event, action_index);
+        const float y = AMotionEvent_getY(event, action_index);
+        *finger = {};
+        finger->id = id; finger->start_x = finger->x = x; finger->start_y = finger->y = y;
+        finger->role = touch_role_for(x, y, width, height);
+        assign_touch_button(*finger, x, y, width, height);
+        publish_android_touch_state();
         return 1;
     }
-    if (action == AMOTION_EVENT_ACTION_UP || action == AMOTION_EVENT_ACTION_CANCEL) {
-        release_android_touch();
+    if (action == AMOTION_EVENT_ACTION_MOVE) {
+        const std::size_t count = AMotionEvent_getPointerCount(event);
+        for (std::size_t i = 0; i < count; ++i) {
+            if (auto* finger = find_finger(AMotionEvent_getPointerId(event, i))) {
+                finger->x = AMotionEvent_getX(event, i);
+                finger->y = AMotionEvent_getY(event, i);
+            }
+        }
+        publish_android_touch_state();
         return 1;
     }
+    if (action == AMOTION_EVENT_ACTION_UP || action == AMOTION_EVENT_ACTION_POINTER_UP) {
+        if (action_index < AMotionEvent_getPointerCount(event)) {
+            if (auto* finger = find_finger(AMotionEvent_getPointerId(event, action_index))) *finger = {};
+        }
+        publish_android_touch_state();
+        return 1;
+    }
+    if (action == AMOTION_EVENT_ACTION_CANCEL) { release_android_touch(); return 1; }
     return 0;
 }
 std::string find_iso(const std::string& data_root) {
