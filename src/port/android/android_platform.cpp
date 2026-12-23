@@ -67,23 +67,8 @@ int run_pacing_probe(const PacingProbeOptions&) { return 0; }
 }  // namespace omega
 
 // ---- Win32 Compatibility Shims ----
-bool QueryPerformanceFrequency(LARGE_INTEGER* freq) {
-    if (freq) freq->QuadPart = 1000000000LL;
-    return true;
-}
-
-bool QueryPerformanceCounter(LARGE_INTEGER* count) {
-    if (!count) return false;
-    timespec ts{};
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    count->QuadPart = static_cast<long long>(ts.tv_sec) * 1000000000LL + ts.tv_nsec;
-    return true;
-}
-
-void Sleep(unsigned int ms) {
-    usleep(useconds_t(ms) * 1000U);
-}
-
+// QueryPerformanceFrequency, QueryPerformanceCounter and Sleep are provided
+// inline by win32_ps5.hpp. Keep only the Android-specific message bridge here.
 bool PostMessageW(void* window, unsigned int message, unsigned long w, long) {
     auto* host = static_cast<omega::HostWindow*>(window);
     if (!host) return false;
