@@ -1,4 +1,6 @@
 #include <android/log.h>
+#include <cerrno>
+#include <cstring>
 #include <android/input.h>
 #include <android_native_app_glue.h>
 #include <android/native_window.h>
@@ -246,7 +248,24 @@ std::string find_iso(const std::string& data_root) {
     };
     for (const auto& path : candidates) {
         struct stat st{};
-        if (stat(path.c_str(), &st) == 0 && st.st_size > 0) return path;
+        if (stat(path.c_str(), &st) != 0) {
+            if (errno != ENOENT && errno != ENOTDIR) {
+                LOGE("Cannot inspect ISO candidate %s: %s", path.c_str(), std::strerror(errno));
+            }
+            continue;
+        }
+        if (!S_ISREG(st.st_mode)) {
+            LOGE("ISO candidate is not a regular file: %s", path.c_str());
+            continue;
+        }
+        if (st.st_size != static_cast<off_t>(OMEGA_ISO_SIZE)) {
+            LOGE("ISO candidate has unexpected size: %s (%lld bytes; expected %llu)",
+                 path.c_str(), static_cast<long long>(st.st_size),
+                 static_cast<unsigned long long>(OMEGA_ISO_SIZE));
+            continue;
+        }
+        LOGI("Found ISO candidate with expected size: %s", path.c_str());
+        return path;
     }
     return {};
 }
@@ -271,7 +290,7 @@ extern "C" void android_main(struct android_app* app) {
 
     const std::string iso = find_iso(data_root);
     if (iso.empty()) {
-        LOGE("No omega_strain.iso found in %s or /sdcard/omega_strain/", data_root.c_str());
+        LOGE("No correctly sized omega_strain.iso found. Place the unmodified ISO in the app files folder: %s/omega_strain.iso", data_root.c_str());
         return;
     }
 
