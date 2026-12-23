@@ -129,8 +129,20 @@ bool handle_android_joystick_motion(AInputEvent* event) {
     const float ly = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_Y, 0);
     const float rx = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_RX, 0);
     const float ry = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_RY, 0);
-    const float lt = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_LTRIGGER, 0);
-    const float rt = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_RTRIGGER, 0);
+    // Android controllers expose triggers through different axis pairs. Prefer the
+    // dedicated trigger axes, then fall back to brake/gas and finally Z/RZ.
+    const auto trigger_axis = [event](int primary, int secondary, int legacy) {
+        float value = AMotionEvent_getAxisValue(event, primary, 0);
+        if (value <= 0.0F) value = AMotionEvent_getAxisValue(event, secondary, 0);
+        if (value <= 0.0F) value = AMotionEvent_getAxisValue(event, legacy, 0);
+        // Z/RZ are commonly centred at -1 when released and +1 when pressed.
+        if (value < 0.0F) value = (value + 1.0F) * 0.5F;
+        return std::max(0.0F, std::min(1.0F, value));
+    };
+    const float lt = trigger_axis(AMOTION_EVENT_AXIS_LTRIGGER,
+                                  AMOTION_EVENT_AXIS_BRAKE, AMOTION_EVENT_AXIS_Z);
+    const float rt = trigger_axis(AMOTION_EVENT_AXIS_RTRIGGER,
+                                  AMOTION_EVENT_AXIS_GAS, AMOTION_EVENT_AXIS_RZ);
     const float hat_x = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_HAT_X, 0);
     const float hat_y = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_HAT_Y, 0);
     std::uint16_t dpad = 0;
