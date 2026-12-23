@@ -2,6 +2,9 @@ plugins {
     id "com.android.application"
 }
 
+def ciBuildNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
+def ciKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
+
 android {
     namespace "com.syphonfilter.omegastrain"
     compileSdk 35
@@ -10,10 +13,30 @@ android {
         applicationId "com.syphonfilter.omegastrain"
         minSdk 28
         targetSdk 28
-        versionCode 1
-        versionName "0.1.0"
+        // GitHub Actions run numbers increase across builds, allowing Android
+        // to recognize each APK as a newer in-place update.
+        versionCode ciBuildNumber
+        versionName "0.1.${ciBuildNumber}"
         ndk {
             abiFilters "arm64-v8a"
+        }
+    }
+
+    // CI uses a persistent key only when the repository signing secrets are
+    // configured. Local builds continue to use Android's normal debug key.
+    if (ciKeystorePath) {
+        signingConfigs {
+            ci {
+                storeFile file(ciKeystorePath)
+                storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
+        buildTypes {
+            debug {
+                signingConfig signingConfigs.ci
+            }
         }
     }
 }
