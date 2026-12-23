@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <exception>
 #include <memory>
+#include <utility>
 #include <string>
 #include <vector>
 #include "derived_data.hpp"
@@ -118,7 +119,16 @@ extern "C" void android_main(struct android_app* app) {
                 }
             }
 
-            if (host) host->present();
+            if (host) {
+                try {
+                    host->present();
+                } catch (const std::exception& e) {
+                    LOGE("Android EGL present failed; waiting for window recreation: %s", e.what());
+                    host.reset();
+                    egl.detach();
+                    attached_window = nullptr;
+                }
+            }
         }
         host.reset();
         egl.detach();
