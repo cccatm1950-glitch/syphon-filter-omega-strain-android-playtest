@@ -49,7 +49,7 @@ int android_key_to_vk(int key) {
     case AKEYCODE_SHIFT_LEFT: case AKEYCODE_SHIFT_RIGHT: return 0x10;
     case AKEYCODE_CTRL_LEFT: case AKEYCODE_CTRL_RIGHT: return 0x11;
     case AKEYCODE_ALT_LEFT: case AKEYCODE_ALT_RIGHT: return 0x12;
-    case AKEYCODE_BACK: case AKEYCODE_ESCAPE: return 0x1b; case AKEYCODE_SPACE: return 0x20;
+    case AKEYCODE_BACK: return 0x08; case AKEYCODE_ESCAPE: return 0x1b; case AKEYCODE_SPACE: return 0x20;
     case AKEYCODE_DPAD_LEFT: return 0x25; case AKEYCODE_DPAD_UP: return 0x26;
     case AKEYCODE_DPAD_RIGHT: return 0x27; case AKEYCODE_DPAD_DOWN: return 0x28;
     case AKEYCODE_INSERT: return 0x2d; case AKEYCODE_FORWARD_DEL: return 0x2e;
