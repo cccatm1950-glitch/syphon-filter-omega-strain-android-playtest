@@ -58,6 +58,19 @@ int android_key_to_vk(int key) {
     case AKEYCODE_F5: return 0x74; case AKEYCODE_F6: return 0x75;
     case AKEYCODE_F7: return 0x76; case AKEYCODE_F8: return 0x77;
     case AKEYCODE_F9: return 0x78; case AKEYCODE_F10: return 0x79;
+    // Common Android gamepad buttons reuse the port's existing play bindings.
+    case AKEYCODE_BUTTON_A: return 0x20; // Cross
+    case AKEYCODE_BUTTON_B: return 'K';  // Circle
+    case AKEYCODE_BUTTON_X: return 'J';  // Square
+    case AKEYCODE_BUTTON_Y: return 'R';  // Triangle
+    case AKEYCODE_BUTTON_L1: return 'I';
+    case AKEYCODE_BUTTON_R1: return 'U';
+    case AKEYCODE_BUTTON_L2: return 'Q';
+    case AKEYCODE_BUTTON_R2: return 'E';
+    case AKEYCODE_BUTTON_THUMBL: return 'X';
+    case AKEYCODE_BUTTON_THUMBR: return 'M';
+    case AKEYCODE_BUTTON_SELECT: return 'Z';
+    case AKEYCODE_BUTTON_START: return 'P';
     case AKEYCODE_F11: return 0x7a; case AKEYCODE_F12: return 0x7b;
     default: return 0;
     }
