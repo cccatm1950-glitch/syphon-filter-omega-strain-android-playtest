@@ -23,6 +23,7 @@ set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -u ANativeActivity_o
 target_link_libraries(omega_android_platform PUBLIC omega_core log android EGL GLESv3 OpenSLES)
 
 add_library(omega_gfx_gles STATIC
+    src/port/android/egl_context_android.cpp
     src/port/android/gfx_gles_android.cpp
     src/port/android/gfx_gles_shaders.cpp
     src/port/gfx/gfx_render_thread.cpp
