@@ -19,6 +19,6 @@ std::optional<Ds2Pad> android_gamepad_state();
 
 // Independent virtual controller state. Touch controls publish a complete pad
 // snapshot here; it is merged with the physical controller at read time.
-void set_android_virtual_gamepad_state(const std::optional<Ds2Pad>& state);
+void set_android_virtual_gamepad_state(const std::optional<Ds2Pad>& state, bool axes_active = false);
 void clear_android_virtual_gamepad_state();
 }  // namespace omega
