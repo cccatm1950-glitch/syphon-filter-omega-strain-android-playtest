@@ -11,11 +11,14 @@
 #include <cstdio>
 #include <mutex>
 #include <string>
+#include <optional>
 
 namespace omega {
 namespace {
 std::mutex g_android_keys_mutex;
 KeyboardState g_android_keys{};
+std::mutex g_android_gamepad_mutex;
+std::optional<Ds2Pad> g_android_gamepad;
 }
 void set_android_key_state(int virtual_key, bool down) {
     if (virtual_key <= 0 || virtual_key >= 256) return;
@@ -29,6 +32,40 @@ void clear_android_key_state() {
 KeyboardState android_keyboard_state() {
     std::lock_guard lock(g_android_keys_mutex);
     return g_android_keys;
+}
+void set_android_gamepad_button(std::uint16_t button, std::size_t pressure_index, bool down) {
+    std::lock_guard lock(g_android_gamepad_mutex);
+    if (!g_android_gamepad) g_android_gamepad.emplace();
+    if (down) g_android_gamepad->held |= button;
+    else g_android_gamepad->held &= static_cast<std::uint16_t>(~button);
+    if (pressure_index < g_android_gamepad->pressure.size())
+        g_android_gamepad->pressure[pressure_index] = down ? 0xff : 0;
+}
+void set_android_gamepad_axes(std::uint8_t left_x, std::uint8_t left_y,
+                              std::uint8_t right_x, std::uint8_t right_y,
+                              std::uint8_t left_trigger, std::uint8_t right_trigger,
+                              std::uint16_t dpad) {
+    std::lock_guard lock(g_android_gamepad_mutex);
+    if (!g_android_gamepad) g_android_gamepad.emplace();
+    g_android_gamepad->left_x = left_x;
+    g_android_gamepad->left_y = left_y;
+    g_android_gamepad->right_x = right_x;
+    g_android_gamepad->right_y = right_y;
+    g_android_gamepad->held &= static_cast<std::uint16_t>(~(ds2::up | ds2::right | ds2::down | ds2::left));
+    g_android_gamepad->held |= dpad;
+    g_android_gamepad->held &= static_cast<std::uint16_t>(~(ds2::l2 | ds2::r2));
+    if (left_trigger > 24) { g_android_gamepad->held |= ds2::l2; g_android_gamepad->pressure[ds2::p_l2] = left_trigger; }
+    else g_android_gamepad->pressure[ds2::p_l2] = 0;
+    if (right_trigger > 24) { g_android_gamepad->held |= ds2::r2; g_android_gamepad->pressure[ds2::p_r2] = right_trigger; }
+    else g_android_gamepad->pressure[ds2::p_r2] = 0;
+}
+void clear_android_gamepad_state() {
+    std::lock_guard lock(g_android_gamepad_mutex);
+    g_android_gamepad.reset();
+}
+std::optional<Ds2Pad> android_gamepad_state() {
+    std::lock_guard lock(g_android_gamepad_mutex);
+    return g_android_gamepad;
 }
 std::string process_memory_line() {
     rusage usage{};
@@ -76,7 +113,11 @@ void Device::set_retry_seconds(double seconds) { std::lock_guard lock(public_mut
 struct GamepadDevice::Impl {};
 GamepadDevice::GamepadDevice(GamepadSimulation*) : impl_(std::make_unique<Impl>()) {}
 GamepadDevice::~GamepadDevice() = default;
-std::optional<GamepadDevice::Reading> GamepadDevice::read() { return std::nullopt; }
+std::optional<GamepadDevice::Reading> GamepadDevice::read() {
+    auto pad = android_gamepad_state();
+    if (!pad) return std::nullopt;
+    return GamepadDevice::Reading{*pad, "Android gamepad"};
+}
 void GamepadDevice::set_vibration(bool, std::uint8_t) {}
 
 // ---- Pacing Probe ----
