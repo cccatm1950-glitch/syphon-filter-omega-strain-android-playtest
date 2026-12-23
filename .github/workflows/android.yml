@@ -2,7 +2,7 @@ name: Build Android Native Core
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, fix/android-win32-shim-redefinitions ]
   pull_request:
   workflow_dispatch:
 
