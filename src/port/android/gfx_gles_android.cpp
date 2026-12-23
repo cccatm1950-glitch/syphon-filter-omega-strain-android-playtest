@@ -435,7 +435,8 @@ public:
 private:
     std::string name_;
     std::array<GLuint, program_count> programs_{};
-    GLuint vao_ = 0;\n    GLuint target_framebuffer_ = 0;
+    GLuint vao_ = 0;
+    GLuint target_framebuffer_ = 0;
 };
 
 class GlesSwapChain final : public SwapChain {
