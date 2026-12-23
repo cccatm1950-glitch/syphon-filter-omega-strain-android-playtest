@@ -1,5 +1,5 @@
 #pragma once
-#include "keyboard_pad.hpp"
+#include "../platform/keyboard_pad.hpp"
 
 namespace omega {
 void set_android_key_state(int virtual_key, bool down);
