@@ -132,13 +132,20 @@ public:
         }
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, static_cast<GLint>(desc.mips - 1));
-        if (desc.bind & bind_target) {
+        // Depth textures can be clear targets without also carrying bind_target.
+        // Give them a depth-only framebuffer so clear_depth can operate on them.
+        if (desc.bind & (bind_target | bind_depth)) {
             glGenFramebuffers(1, &out->framebuffer);
             glBindFramebuffer(GL_FRAMEBUFFER, out->framebuffer);
-            if (desc.bind & bind_depth)
+            if (desc.bind & bind_depth) {
                 glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D, out->id, 0);
-            else
+                // GLES requires depth-only framebuffers to have no colour read/draw buffer.
+                const GLenum no_colour_buffer = GL_NONE;
+                glDrawBuffers(1, &no_colour_buffer);
+                glReadBuffer(GL_NONE);
+            } else {
                 glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, out->id, 0);
+            }
             if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
                 throw std::runtime_error(std::string("Android GLES: incomplete framebuffer: ") +
                                          (labels.target ? labels.target : "unnamed target"));
