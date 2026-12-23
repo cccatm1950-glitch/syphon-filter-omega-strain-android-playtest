@@ -6,6 +6,8 @@
 #include <unistd.h>
 #include <filesystem>
 #include <cmath>
+#include <algorithm>
+#include <cstdint>
 #include <exception>
 #include <memory>
 #include <utility>
@@ -77,6 +79,66 @@ int android_key_to_vk(int key) {
 }
 void release_android_touch();
 
+std::uint16_t android_key_to_ds2(int key, std::size_t& pressure_index) {
+    pressure_index = static_cast<std::size_t>(-1);
+    switch (key) {
+    case AKEYCODE_BUTTON_A: pressure_index = omega::ds2::p_cross; return omega::ds2::cross;
+    case AKEYCODE_BUTTON_B: pressure_index = omega::ds2::p_circle; return omega::ds2::circle;
+    case AKEYCODE_BUTTON_X: pressure_index = omega::ds2::p_square; return omega::ds2::square;
+    case AKEYCODE_BUTTON_Y: pressure_index = omega::ds2::p_triangle; return omega::ds2::triangle;
+    case AKEYCODE_BUTTON_L1: pressure_index = omega::ds2::p_l1; return omega::ds2::l1;
+    case AKEYCODE_BUTTON_R1: pressure_index = omega::ds2::p_r1; return omega::ds2::r1;
+    case AKEYCODE_BUTTON_L2: pressure_index = omega::ds2::p_l2; return omega::ds2::l2;
+    case AKEYCODE_BUTTON_R2: pressure_index = omega::ds2::p_r2; return omega::ds2::r2;
+    case AKEYCODE_BUTTON_THUMBL: return omega::ds2::l3;
+    case AKEYCODE_BUTTON_THUMBR: return omega::ds2::r3;
+    case AKEYCODE_BUTTON_SELECT: return omega::ds2::select;
+    case AKEYCODE_BUTTON_START: return omega::ds2::start;
+    case AKEYCODE_DPAD_UP: return omega::ds2::up;
+    case AKEYCODE_DPAD_RIGHT: return omega::ds2::right;
+    case AKEYCODE_DPAD_DOWN: return omega::ds2::down;
+    case AKEYCODE_DPAD_LEFT: return omega::ds2::left;
+    default: return 0;
+    }
+}
+
+std::uint8_t android_axis_to_ds2(float value) {
+    constexpr float deadzone = 0.12F;
+    if (std::abs(value) < deadzone) value = 0.0F;
+    value = std::max(-1.0F, std::min(1.0F, value));
+    return static_cast<std::uint8_t>(std::lround((value + 1.0F) * 127.5F));
+}
+
+bool is_android_gamepad_source(int source) {
+    return (source & AINPUT_SOURCE_GAMEPAD) == AINPUT_SOURCE_GAMEPAD ||
+           (source & AINPUT_SOURCE_DPAD) == AINPUT_SOURCE_DPAD;
+}
+
+bool handle_android_joystick_motion(AInputEvent* event) {
+    const int source = AInputEvent_getSource(event);
+    if ((source & AINPUT_SOURCE_JOYSTICK) != AINPUT_SOURCE_JOYSTICK) return false;
+    const float lx = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_X, 0);
+    const float ly = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_Y, 0);
+    const float rx = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_RX, 0);
+    const float ry = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_RY, 0);
+    const float lt = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_LTRIGGER, 0);
+    const float rt = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_RTRIGGER, 0);
+    const float hat_x = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_HAT_X, 0);
+    const float hat_y = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_HAT_Y, 0);
+    std::uint16_t dpad = 0;
+    if (hat_y < -0.5F) dpad |= omega::ds2::up;
+    if (hat_x > 0.5F) dpad |= omega::ds2::right;
+    if (hat_y > 0.5F) dpad |= omega::ds2::down;
+    if (hat_x < -0.5F) dpad |= omega::ds2::left;
+    const auto trigger = [](float value) {
+        value = std::max(0.0F, std::min(1.0F, value));
+        return static_cast<std::uint8_t>(std::lround(value * 255.0F));
+    };
+    omega::set_android_gamepad_axes(android_axis_to_ds2(lx), android_axis_to_ds2(ly),
+        android_axis_to_ds2(rx), android_axis_to_ds2(ry), trigger(lt), trigger(rt), dpad);
+    return true;
+}
+
 void handle_android_cmd(android_app*, int32_t command) {
     if (command == APP_CMD_LOST_FOCUS || command == APP_CMD_PAUSE || command == APP_CMD_TERM_WINDOW) {
         release_android_touch();
@@ -126,15 +188,25 @@ void release_android_touch() {
 int handle_android_input(android_app*, AInputEvent* event) {
     const int type = AInputEvent_getType(event);
     if (type == AINPUT_EVENT_TYPE_KEY) {
-        const int vk = android_key_to_vk(AKeyEvent_getKeyCode(event));
-        if (!vk) return 0;
+        const int key = AKeyEvent_getKeyCode(event);
         const int action = AKeyEvent_getAction(event);
-        if (action == AKEY_EVENT_ACTION_DOWN) omega::set_android_key_state(vk, true);
-        else if (action == AKEY_EVENT_ACTION_UP) omega::set_android_key_state(vk, false);
-        else return 0;
+        if (action != AKEY_EVENT_ACTION_DOWN && action != AKEY_EVENT_ACTION_UP) return 0;
+        const bool down = action == AKEY_EVENT_ACTION_DOWN;
+        if (is_android_gamepad_source(AInputEvent_getSource(event))) {
+            std::size_t pressure_index = static_cast<std::size_t>(-1);
+            const std::uint16_t button = android_key_to_ds2(key, pressure_index);
+            if (button) {
+                omega::set_android_gamepad_button(button, pressure_index, down);
+                return 1;
+            }
+        }
+        const int vk = android_key_to_vk(key);
+        if (!vk) return 0;
+        omega::set_android_key_state(vk, down);
         return 1;
     }
     if (type != AINPUT_EVENT_TYPE_MOTION) return 0;
+    if (handle_android_joystick_motion(event)) return 1;
 
     const int action = AMotionEvent_getAction(event) & AMOTION_EVENT_ACTION_MASK;
     if (action == AMOTION_EVENT_ACTION_DOWN) {
