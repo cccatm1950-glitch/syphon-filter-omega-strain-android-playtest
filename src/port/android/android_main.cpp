@@ -12,6 +12,7 @@
 #include <vector>
 #include "derived_data.hpp"
 #include "disc.hpp"
+#include "frontend_app.hpp"
 #include "launcher.hpp"
 #include "egl_context_android.hpp"
 #include "gfx_gles_android.hpp"
@@ -158,6 +159,8 @@ extern "C" void android_main(struct android_app* app) {
         omega::gfx::gles::AndroidEglContext egl;
         ANativeWindow* attached_window = nullptr;
         std::unique_ptr<omega::HostWindow> host;
+        std::unique_ptr<omega::FrontendApp> frontend;
+        bool frontend_finished = false;
         while (!app->destroyRequested) {
             int events = 0;
             android_poll_source* source = nullptr;
@@ -167,6 +170,8 @@ extern "C" void android_main(struct android_app* app) {
 
             if (app->window != attached_window) {
                 g_android_host = nullptr;
+                frontend.reset();
+                frontend_finished = false;
                 host.reset();
                 egl.detach();
                 attached_window = app->window;
@@ -193,8 +198,28 @@ extern "C" void android_main(struct android_app* app) {
                         omega::set_android_window_display(std::move(window_display));
                         host = std::make_unique<omega::HostWindow>();
                         g_android_host = host.get();
-                        LOGI("Android EGL window attached: %ux%u (%s)",
+                        omega::FrontendOptions frontend_options;
+                        frontend_options.iso = iso;
+                        frontend_options.card_folder = fs::path(data_root) / "cards";
+                        frontend_options.port_settings = fs::path(data_root) / "port_settings.ini";
+                        frontend_options.host = host.get();
+                        frontend_options.audio = false;  // Android audio output is not implemented yet.
+                        frontend_options.vsync = true;
+                        frontend_options.frame_pacing = true;
+                        frontend = std::make_unique<omega::FrontendApp>(disc, frontend_options);
+                        LOGI("Android EGL window attached: %ux%u (%s); starting native frontend",
                              egl.width(), egl.height(), egl.description().c_str());
+                        const omega::FrontendResult frontend_result = frontend->run();
+                        frontend_finished = true;
+                        if (frontend_result.level) {
+                            LOGI("Frontend reached level handoff: %s; in-level runtime is not connected yet",
+                                 frontend_result.level->c_str());
+                        } else if (frontend_result.closed) {
+                            LOGI("Frontend closed by the Android host window");
+                        } else {
+                            LOGI("Frontend ended after %lld frames",
+                                 static_cast<long long>(frontend_result.frames));
+                        }
                     } else {
                         LOGE("Android EGL attach failed; will retry when the window is available");
                         attached_window = nullptr;
@@ -204,12 +229,14 @@ extern "C" void android_main(struct android_app* app) {
                 }
             }
 
-            if (host) {
+            if (host && !frontend_finished) {
                 try {
                     host->present();
                 } catch (const std::exception& e) {
                     LOGE("Android EGL present failed; waiting for window recreation: %s", e.what());
                     g_android_host = nullptr;
+                    frontend.reset();
+                    frontend_finished = false;
                     host.reset();
                     egl.detach();
                     attached_window = nullptr;
@@ -217,6 +244,7 @@ extern "C" void android_main(struct android_app* app) {
             }
         }
         g_android_host = nullptr;
+        frontend.reset();
         host.reset();
         egl.detach();
         LOGI("Android native window loop stopped");
