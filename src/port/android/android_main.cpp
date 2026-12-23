@@ -87,15 +87,66 @@ void handle_android_cmd(android_app*, int32_t command) {
         break;
     }
 }
+struct AndroidTouchState {
+    bool active = false;
+    bool swiping = false;
+    float start_x = 0.0F, start_y = 0.0F;
+    int direction_key = 0;
+};
+AndroidTouchState g_android_touch;
+
+void release_android_touch() {
+    if (!g_android_touch.active) return;
+    if (g_android_touch.swiping) {
+        if (g_android_touch.direction_key) omega::set_android_key_state(g_android_touch.direction_key, false);
+    } else {
+        omega::set_android_key_state(0x0d, false); // Enter / confirm
+    }
+    g_android_touch = {};
+}
+
 int handle_android_input(android_app*, AInputEvent* event) {
-    if (AInputEvent_getType(event) != AINPUT_EVENT_TYPE_KEY) return 0;
-    const int vk = android_key_to_vk(AKeyEvent_getKeyCode(event));
-    if (!vk) return 0;
-    const int action = AKeyEvent_getAction(event);
-    if (action == AKEY_EVENT_ACTION_DOWN) omega::set_android_key_state(vk, true);
-    else if (action == AKEY_EVENT_ACTION_UP) omega::set_android_key_state(vk, false);
-    else return 0;
-    return 1;
+    const int type = AInputEvent_getType(event);
+    if (type == AINPUT_EVENT_TYPE_KEY) {
+        const int vk = android_key_to_vk(AKeyEvent_getKeyCode(event));
+        if (!vk) return 0;
+        const int action = AKeyEvent_getAction(event);
+        if (action == AKEY_EVENT_ACTION_DOWN) omega::set_android_key_state(vk, true);
+        else if (action == AKEY_EVENT_ACTION_UP) omega::set_android_key_state(vk, false);
+        else return 0;
+        return 1;
+    }
+    if (type != AINPUT_EVENT_TYPE_MOTION) return 0;
+
+    const int action = AMotionEvent_getAction(event) & AMOTION_EVENT_ACTION_MASK;
+    if (action == AMOTION_EVENT_ACTION_DOWN) {
+        release_android_touch();
+        g_android_touch.active = true;
+        g_android_touch.start_x = AMotionEvent_getX(event, 0);
+        g_android_touch.start_y = AMotionEvent_getY(event, 0);
+        omega::set_android_key_state(0x0d, true); // A tap confirms the focused menu item.
+        return 1;
+    }
+    if (!g_android_touch.active) return 0;
+    if (action == AMOTION_EVENT_ACTION_MOVE) {
+        const float dx = AMotionEvent_getX(event, 0) - g_android_touch.start_x;
+        const float dy = AMotionEvent_getY(event, 0) - g_android_touch.start_y;
+        if (!g_android_touch.swiping && (dx * dx + dy * dy) >= 48.0F * 48.0F) {
+            omega::set_android_key_state(0x0d, false);
+            g_android_touch.swiping = true;
+            if (std::abs(dx) >= std::abs(dy))
+                g_android_touch.direction_key = dx < 0.0F ? 0x25 : 0x27;
+            else
+                g_android_touch.direction_key = dy < 0.0F ? 0x26 : 0x28;
+            omega::set_android_key_state(g_android_touch.direction_key, true);
+        }
+        return 1;
+    }
+    if (action == AMOTION_EVENT_ACTION_UP || action == AMOTION_EVENT_ACTION_CANCEL) {
+        release_android_touch();
+        return 1;
+    }
+    return 0;
 }
 std::string find_iso(const std::string& data_root) {
     const std::vector<std::string> candidates = {
