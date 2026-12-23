@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <cmath>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -500,11 +501,17 @@ public:
         const float unit=std::min((float)width,(float)height);
         const float r=unit*0.052F;
         // Left D-pad cluster, matching the upper-left touch zone.
-        const float dx=width*0.17F,dy=height*0.39F,dr=r*0.66F;
-        pad_button(dx,dy-dr,dr); pad_button(dx+dr,dy,dr); pad_button(dx,dy+dr,dr); pad_button(dx-dr,dy,dr);
-        // Face-button diamond, matching the upper-right touch zone.
-        const float fx=width*0.84F,fy=height*0.39F,fr=r*0.66F;
-        pad_button(fx,fy-fr,fr); pad_button(fx+fr,fy,fr); pad_button(fx,fy+fr,fr); pad_button(fx-fr,fy,fr);
+        const float dr=r*0.62F;
+        pad_button(width*0.17F,height*0.34F,dr); // Up
+        pad_button(width*0.22F,height*0.43F,dr); // Right
+        pad_button(width*0.17F,height*0.52F,dr); // Down
+        pad_button(width*0.12F,height*0.43F,dr); // Left
+        // Face-button diamond, positioned inside the matching touch zones.
+        const float fr=r*0.62F;
+        pad_button(width*0.84F,height*0.29F,fr); // Triangle
+        pad_button(width*0.92F,height*0.41F,fr); // Circle
+        pad_button(width*0.84F,height*0.52F,fr); // Cross
+        pad_button(width*0.76F,height*0.41F,fr); // Square
         // Analog stick wells and neutral thumb pads.
         const float sr=unit*0.085F;
         circle(width*0.20F,height*0.79F,sr,0.78F,0.86F,0.96F,0.20F);
