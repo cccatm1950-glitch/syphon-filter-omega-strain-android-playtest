@@ -2165,6 +2165,7 @@ FrontendResult FrontendApp::Impl::loop() {
     std::uint64_t size_serial = host ? host->size_serial() : 0;
     arm_device_hooks();  // port-only diagnostic (132win5): a sweep from the pass's first frame
     while (!s.handoff()) {
+        if (host) host->pump_events();
         // Port-only (checkpoint 132win12): --frontend-test-crash, with or without the game window.
         if (options.test_crash_at >= 0 && s.frames() + 1 == options.test_crash_at)
             crash::test_crash(options.test_crash_kind, "the front end");
@@ -2191,7 +2192,10 @@ FrontendResult FrontendApp::Impl::loop() {
 #ifndef __vita__
                 if (movie_stage) movie_stage->set_paused(true);
 #endif
-                while (host->application_paused() && !host->close_requested()) Sleep(16);
+                while (host->application_paused() && !host->close_requested()) {
+                    host->pump_events();
+                    Sleep(16);
+                }
                 if (host->close_requested()) continue;
 #ifndef __vita__
                 if (movie_stage) movie_stage->set_paused(false);
