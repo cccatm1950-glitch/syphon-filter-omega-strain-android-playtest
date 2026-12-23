@@ -48,3 +48,28 @@ jobs:
           path: build-android/libomega.so
           if-no-files-found: error
           retention-days: 14
+
+      - name: Set up Java for APK packaging
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Package Android application
+        run: |
+          mkdir -p android/app/src/main/jniLibs/arm64-v8a
+          cp build-android/libomega.so android/app/src/main/jniLibs/arm64-v8a/libomega.so
+          gradle -p android assembleDebug
+
+      - name: Upload installable Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: omega-strain-android-arm64-debug-${{ github.sha }}
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
