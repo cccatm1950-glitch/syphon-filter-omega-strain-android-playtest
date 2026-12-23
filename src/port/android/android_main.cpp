@@ -1,4 +1,5 @@
 #include <android/log.h>
+#include <android/input.h>
 #include <android_native_app_glue.h>
 #include <android/native_window.h>
 #include <sys/stat.h>
@@ -15,6 +16,7 @@
 #include "egl_context_android.hpp"
 #include "gfx_gles_android.hpp"
 #include "host_window.hpp"
+#include "android_input.hpp"
 #include "windows_hash.hpp"
 
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "OmegaStrain", __VA_ARGS__)
@@ -32,6 +34,38 @@ std::string get_data_root(android_app* app) {
     return "/sdcard/omega_strain";
 }
 
+int android_key_to_vk(int key) {
+    if (key >= AKEYCODE_A && key <= AKEYCODE_Z) return 'A' + key - AKEYCODE_A;
+    if (key >= AKEYCODE_0 && key <= AKEYCODE_9) return '0' + key - AKEYCODE_0;
+    switch (key) {
+    case AKEYCODE_DEL: return 0x08; case AKEYCODE_TAB: return 0x09;
+    case AKEYCODE_ENTER: return 0x0d;
+    case AKEYCODE_SHIFT_LEFT: case AKEYCODE_SHIFT_RIGHT: return 0x10;
+    case AKEYCODE_CTRL_LEFT: case AKEYCODE_CTRL_RIGHT: return 0x11;
+    case AKEYCODE_ALT_LEFT: case AKEYCODE_ALT_RIGHT: return 0x12;
+    case AKEYCODE_ESCAPE: return 0x1b; case AKEYCODE_SPACE: return 0x20;
+    case AKEYCODE_DPAD_LEFT: return 0x25; case AKEYCODE_DPAD_UP: return 0x26;
+    case AKEYCODE_DPAD_RIGHT: return 0x27; case AKEYCODE_DPAD_DOWN: return 0x28;
+    case AKEYCODE_INSERT: return 0x2d; case AKEYCODE_FORWARD_DEL: return 0x2e;
+    case AKEYCODE_F1: return 0x70; case AKEYCODE_F2: return 0x71;
+    case AKEYCODE_F3: return 0x72; case AKEYCODE_F4: return 0x73;
+    case AKEYCODE_F5: return 0x74; case AKEYCODE_F6: return 0x75;
+    case AKEYCODE_F7: return 0x76; case AKEYCODE_F8: return 0x77;
+    case AKEYCODE_F9: return 0x78; case AKEYCODE_F10: return 0x79;
+    case AKEYCODE_F11: return 0x7a; case AKEYCODE_F12: return 0x7b;
+    default: return 0;
+    }
+}
+int handle_android_input(android_app*, AInputEvent* event) {
+    if (AInputEvent_getType(event) != AINPUT_EVENT_TYPE_KEY) return 0;
+    const int vk = android_key_to_vk(AKeyEvent_getKeyCode(event));
+    if (!vk) return 0;
+    const int action = AKeyEvent_getAction(event);
+    if (action == AKEY_EVENT_ACTION_DOWN) omega::set_android_key_state(vk, true);
+    else if (action == AKEY_EVENT_ACTION_UP) omega::set_android_key_state(vk, false);
+    else return 0;
+    return 1;
+}
 std::string find_iso(const std::string& data_root) {
     const std::vector<std::string> candidates = {
         data_root + "/omega_strain.iso",
@@ -47,6 +81,7 @@ std::string find_iso(const std::string& data_root) {
 }  // namespace
 
 extern "C" void android_main(struct android_app* app) {
+    app->onInputEvent = handle_android_input;
     LOGI("Syphon Filter: The Omega Strain - Android Native Port starting");
     const std::string data_root = get_data_root(app);
     mkdir(data_root.c_str(), 0777);
