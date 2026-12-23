@@ -1,8 +1,19 @@
 #pragma once
 #include "../platform/keyboard_pad.hpp"
+#include "../platform/gamepad_reports.hpp"
+#include <optional>
 
 namespace omega {
 void set_android_key_state(int virtual_key, bool down);
 void clear_android_key_state();
 KeyboardState android_keyboard_state();
+
+// Native Android controller state, translated to the game's DualShock 2 report.
+void set_android_gamepad_button(std::uint16_t button, std::size_t pressure_index, bool down);
+void set_android_gamepad_axes(std::uint8_t left_x, std::uint8_t left_y,
+                              std::uint8_t right_x, std::uint8_t right_y,
+                              std::uint8_t left_trigger, std::uint8_t right_trigger,
+                              std::uint16_t dpad);
+void clear_android_gamepad_state();
+std::optional<Ds2Pad> android_gamepad_state();
 }  // namespace omega
