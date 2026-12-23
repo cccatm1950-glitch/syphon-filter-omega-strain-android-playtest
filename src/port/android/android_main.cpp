@@ -75,9 +75,13 @@ int android_key_to_vk(int key) {
     default: return 0;
     }
 }
+void release_android_touch();
+
 void handle_android_cmd(android_app*, int32_t command) {
-    if (command == APP_CMD_LOST_FOCUS || command == APP_CMD_PAUSE || command == APP_CMD_TERM_WINDOW)
+    if (command == APP_CMD_LOST_FOCUS || command == APP_CMD_PAUSE || command == APP_CMD_TERM_WINDOW) {
+        release_android_touch();
         omega::clear_android_key_state();
+    }
 
     if (!g_android_host) return;
     switch (command) {
