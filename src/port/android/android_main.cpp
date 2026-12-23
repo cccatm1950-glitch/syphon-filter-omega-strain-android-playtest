@@ -47,7 +47,7 @@ std::string get_data_root(android_app* app) {
 
 void write_startup_diagnostic(const std::string& data_root, const char* message) {
     std::ofstream out(data_root + "/startup.log", std::ios::app);
-    if (out) out << message << '\\n';
+    if (out) out << message << '\n';
 }
 
 int android_key_to_vk(int key) {
@@ -283,7 +283,7 @@ extern "C" void android_main(struct android_app* app) {
     LOGI("Syphon Filter: The Omega Strain - Android Native Port starting");
     const std::string data_root = get_data_root(app);
     mkdir(data_root.c_str(), 0777);
-    std::ofstream(data_root + "/startup.log", std::ios::trunc) << "Android launcher started\\n";
+    std::ofstream(data_root + "/startup.log", std::ios::trunc) << "Android launcher started\n";
     chdir(data_root.c_str());
     write_startup_diagnostic(data_root, "Waiting for Android native window");
 
