@@ -25,6 +25,7 @@ HostWindow::HostWindow(const HostWindowOptions&) {
     width_ = g_display->width;
     height_ = g_display->height;
     presented_ = g_display->presented;
+    pump_events_ = g_display->pump_events;
     swap_description_ = "Android EGL surface " + std::to_string(width_) + "x" + std::to_string(height_);
 }
 
