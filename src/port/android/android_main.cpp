@@ -56,6 +56,10 @@ int android_key_to_vk(int key) {
     default: return 0;
     }
 }
+void handle_android_cmd(android_app*, int32_t command) {
+    if (command == APP_CMD_LOST_FOCUS || command == APP_CMD_PAUSE || command == APP_CMD_TERM_WINDOW)
+        omega::clear_android_key_state();
+}
 int handle_android_input(android_app*, AInputEvent* event) {
     if (AInputEvent_getType(event) != AINPUT_EVENT_TYPE_KEY) return 0;
     const int vk = android_key_to_vk(AKeyEvent_getKeyCode(event));
@@ -82,6 +86,7 @@ std::string find_iso(const std::string& data_root) {
 
 extern "C" void android_main(struct android_app* app) {
     app->onInputEvent = handle_android_input;
+    app->onAppCmd = handle_android_cmd;
     LOGI("Syphon Filter: The Omega Strain - Android Native Port starting");
     const std::string data_root = get_data_root(app);
     mkdir(data_root.c_str(), 0777);
