@@ -439,6 +439,97 @@ private:
     GLuint target_framebuffer_ = 0;
 };
 
+
+class TouchOverlay final {
+public:
+    TouchOverlay() {
+        static const char* vertex =
+            "#version 300 es\n"
+            "layout(location=0) in vec2 position;\n"
+            "void main(){ gl_Position=vec4(position,0.0,1.0); }\n";
+        static const char* fragment =
+            "#version 300 es\n"
+            "precision mediump float;\n"
+            "uniform vec4 tint;\n"
+            "out vec4 colour;\n"
+            "void main(){ colour=tint; }\n";
+        const auto compile = [](GLenum type, const char* source) {
+            GLuint shader=glCreateShader(type);
+            glShaderSource(shader,1,&source,nullptr);
+            glCompileShader(shader);
+            GLint ok=GL_FALSE; glGetShaderiv(shader,GL_COMPILE_STATUS,&ok);
+            if(!ok){ glDeleteShader(shader); throw std::runtime_error("Android GLES: touch overlay shader compilation failed"); }
+            return shader;
+        };
+        const GLuint vs=compile(GL_VERTEX_SHADER,vertex);
+        const GLuint fs=compile(GL_FRAGMENT_SHADER,fragment);
+        program_=glCreateProgram();
+        glAttachShader(program_,vs); glAttachShader(program_,fs); glLinkProgram(program_);
+        glDeleteShader(vs); glDeleteShader(fs);
+        GLint linked=GL_FALSE; glGetProgramiv(program_,GL_LINK_STATUS,&linked);
+        if(!linked){ glDeleteProgram(program_); program_=0; throw std::runtime_error("Android GLES: touch overlay program link failed"); }
+        tint_=glGetUniformLocation(program_,"tint");
+        glGenVertexArrays(1,&vao_); glGenBuffers(1,&vbo_);
+        if(!vao_||!vbo_) throw std::runtime_error("Android GLES: touch overlay buffers unavailable");
+    }
+    ~TouchOverlay(){ if(vbo_)glDeleteBuffers(1,&vbo_); if(vao_)glDeleteVertexArrays(1,&vao_); if(program_)glDeleteProgram(program_); }
+    void draw(unsigned width,unsigned height) {
+        if(width<1||height<1)return;
+        GLint old_program=0,old_vao=0,old_array=0,old_viewport[4]{},old_src_rgb=0,old_dst_rgb=0,old_src_alpha=0,old_dst_alpha=0,old_eq_rgb=0,old_eq_alpha=0;
+        glGetIntegerv(GL_CURRENT_PROGRAM,&old_program); glGetIntegerv(GL_VERTEX_ARRAY_BINDING,&old_vao);
+        glGetIntegerv(GL_ARRAY_BUFFER_BINDING,&old_array); glGetIntegerv(GL_VIEWPORT,old_viewport);
+        glGetIntegerv(GL_BLEND_SRC_RGB,&old_src_rgb); glGetIntegerv(GL_BLEND_DST_RGB,&old_dst_rgb);
+        glGetIntegerv(GL_BLEND_SRC_ALPHA,&old_src_alpha); glGetIntegerv(GL_BLEND_DST_ALPHA,&old_dst_alpha);
+        glGetIntegerv(GL_BLEND_EQUATION_RGB,&old_eq_rgb); glGetIntegerv(GL_BLEND_EQUATION_ALPHA,&old_eq_alpha);
+        const GLboolean blend=glIsEnabled(GL_BLEND),depth=glIsEnabled(GL_DEPTH_TEST),scissor=glIsEnabled(GL_SCISSOR_TEST),cull=glIsEnabled(GL_CULL_FACE);
+        glBindFramebuffer(GL_FRAMEBUFFER,0); glViewport(0,0,(GLsizei)width,(GLsizei)height);
+        glDisable(GL_DEPTH_TEST); glDisable(GL_SCISSOR_TEST); glDisable(GL_CULL_FACE);
+        glEnable(GL_BLEND); glBlendEquation(GL_FUNC_ADD); glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+        glUseProgram(program_); glBindVertexArray(vao_); glBindBuffer(GL_ARRAY_BUFFER,vbo_);
+        glEnableVertexAttribArray(0); glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,2*sizeof(float),nullptr);
+        const auto circle=[&](float cx,float cy,float radius,float r,float g,float b,float a) {
+            std::vector<float> v; v.reserve(2*22);
+            v.push_back(2.0F*cx/width-1.0F); v.push_back(1.0F-2.0F*cy/height);
+            for(int i=0;i<=20;++i){ const float angle=6.28318530718F*float(i)/20.0F;
+                const float x=cx+std::cos(angle)*radius,y=cy+std::sin(angle)*radius;
+                v.push_back(2.0F*x/width-1.0F); v.push_back(1.0F-2.0F*y/height); }
+            glBufferData(GL_ARRAY_BUFFER,(GLsizeiptr)(v.size()*sizeof(float)),v.data(),GL_STREAM_DRAW);
+            glUniform4f(tint_,r,g,b,a); glDrawArrays(GL_TRIANGLE_FAN,0,(GLsizei)(v.size()/2));
+        };
+        const auto pad_button=[&](float x,float y,float radius){circle(x,y,radius,0.72F,0.82F,0.94F,0.24F);circle(x,y,radius*0.72F,0.08F,0.12F,0.18F,0.38F);};
+        const float unit=std::min((float)width,(float)height);
+        const float r=unit*0.052F;
+        // Left D-pad cluster, matching the upper-left touch zone.
+        const float dx=width*0.17F,dy=height*0.39F,dr=r*0.66F;
+        pad_button(dx,dy-dr,dr); pad_button(dx+dr,dy,dr); pad_button(dx,dy+dr,dr); pad_button(dx-dr,dy,dr);
+        // Face-button diamond, matching the upper-right touch zone.
+        const float fx=width*0.84F,fy=height*0.39F,fr=r*0.66F;
+        pad_button(fx,fy-fr,fr); pad_button(fx+fr,fy,fr); pad_button(fx,fy+fr,fr); pad_button(fx-fr,fy,fr);
+        // Analog stick wells and neutral thumb pads.
+        const float sr=unit*0.085F;
+        circle(width*0.20F,height*0.79F,sr,0.78F,0.86F,0.96F,0.20F);
+        circle(width*0.20F,height*0.79F,sr*0.58F,0.10F,0.15F,0.22F,0.56F);
+        circle(width*0.80F,height*0.79F,sr,0.78F,0.86F,0.96F,0.20F);
+        circle(width*0.80F,height*0.79F,sr*0.58F,0.10F,0.15F,0.22F,0.56F);
+        // Shoulder buttons and the central Select/Start pair.
+        const float pillw=unit*0.12F,pillh=unit*0.027F;
+        circle(width*0.18F,height*0.10F,pillh,0.75F,0.84F,0.96F,0.30F);
+        circle(width*0.82F,height*0.10F,pillh,0.75F,0.84F,0.96F,0.30F);
+        circle(width*0.44F,height*0.22F,pillh*0.8F,0.75F,0.84F,0.96F,0.32F);
+        circle(width*0.56F,height*0.22F,pillh*0.8F,0.75F,0.84F,0.96F,0.32F);
+        (void)pillw;
+        glBindVertexArray((GLuint)old_vao); glBindBuffer(GL_ARRAY_BUFFER,(GLuint)old_array);
+        glUseProgram((GLuint)old_program); glViewport(old_viewport[0],old_viewport[1],old_viewport[2],old_viewport[3]);
+        glBlendEquationSeparate((GLenum)old_eq_rgb,(GLenum)old_eq_alpha);
+        glBlendFuncSeparate((GLenum)old_src_rgb,(GLenum)old_dst_rgb,(GLenum)old_src_alpha,(GLenum)old_dst_alpha);
+        if(!blend)glDisable(GL_BLEND); if(depth)glEnable(GL_DEPTH_TEST);else glDisable(GL_DEPTH_TEST);
+        if(scissor)glEnable(GL_SCISSOR_TEST); if(cull)glEnable(GL_CULL_FACE);
+    }
+private:
+    GLuint program_=0,vao_=0,vbo_=0;
+    GLint tint_=-1;
+};
+
 class GlesSwapChain final : public SwapChain {
 public:
     GlesSwapChain(std::shared_ptr<Device> device, gles::AndroidEglContext& context)
@@ -472,6 +563,8 @@ public:
         height_ = height;
     }
     Presented present(unsigned, const char* label) override {
+        if (!touch_overlay_) touch_overlay_ = std::make_unique<TouchOverlay>();
+        touch_overlay_->draw(width_, height_);
         if (!context_->swap_buffers())
             throw std::runtime_error(std::string("Android GLES: EGL surface lost during ") +
                                      (label ? label : "present"));
@@ -481,6 +574,7 @@ private:
     std::shared_ptr<Device> device_;
     gles::AndroidEglContext* context_;
     unsigned width_ = 0, height_ = 0;
+    std::unique_ptr<TouchOverlay> touch_overlay_;
 };
 
 }  // namespace
