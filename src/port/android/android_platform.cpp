@@ -3,15 +3,29 @@
 #include "host_window.hpp"
 #include "pacing_probe.hpp"
 #include "android_win32.hpp"
+#include "android_input.hpp"
 
 #include <sys/resource.h>
 #include <time.h>
 #include <unistd.h>
 #include <cstdio>
+#include <mutex>
 #include <string>
 
 namespace omega {
-
+namespace {
+std::mutex g_android_keys_mutex;
+KeyboardState g_android_keys{};
+}
+void set_android_key_state(int virtual_key, bool down) {
+    if (virtual_key <= 0 || virtual_key >= 256) return;
+    std::lock_guard lock(g_android_keys_mutex);
+    g_android_keys[static_cast<std::size_t>(virtual_key)] = down;
+}
+KeyboardState android_keyboard_state() {
+    std::lock_guard lock(g_android_keys_mutex);
+    return g_android_keys;
+}
 std::string process_memory_line() {
     rusage usage{};
     getrusage(RUSAGE_SELF, &usage);
