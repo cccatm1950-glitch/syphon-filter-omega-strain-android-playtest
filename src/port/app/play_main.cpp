@@ -15723,7 +15723,18 @@ std::set<std::uint32_t> lan_joiner_authored;   // 134lt9: the joiner's authored 
         // device / swap chain queue the GPU submission and the present to a render thread one frame behind
         // (gfx_render_thread.hpp). display.render_thread false (--render-thread 0 / render_thread=0) keeps the old
         // single-threaded order: the window's display unwrapped.
-        const bool render_threaded=display.render_thread;   // fixed for the level
+        // Android GLES contexts are thread-affine. The front end renders on the
+        // activity thread, so queuing gameplay submission/present to the separate
+        // render thread would call EGLSwapBuffers from a thread that does not own
+        // the current EGL context. Keep Android gameplay rendering inline until
+        // the GLES backend has an explicit context-transfer/shared-context design.
+#if defined(OMEGA_ANDROID)
+        const bool render_threaded=false;
+        if(display.render_thread)
+            std::cout<<"Render thread (Android): disabled; GLES context remains on the activity thread\n";
+#else
+        const bool render_threaded=display.render_thread;
+#endif
         gfx::RenderThread render_thread(render_threaded);
 #ifdef __vita__
         // 132vp1 (research/VITA.md "Playability, memory and coverage"): overlay_images copies the parts' images
