@@ -531,13 +531,20 @@ extern "C" void android_main(struct android_app* app) {
                         // handler writes the actionable failure to stderr; without this file
                         // Android's startup log only reports the generic non-zero exit code.
                         std::ofstream runtime_log(data_root + "/native-runtime.log", std::ios::trunc);
+                        // Persist each diagnostic line immediately. If mission startup stalls or
+                        // Android terminates the native activity, buffered stdout must not hide
+                        // the last completed initialization step from the device log.
+                        runtime_log.setf(std::ios::unitbuf);
                         auto* previous_out = std::cout.rdbuf(runtime_log.rdbuf());
                         auto* previous_err = std::cerr.rdbuf(runtime_log.rdbuf());
+                        const auto previous_out_flags = std::cout.flags();
+                        std::cout.setf(std::ios::unitbuf);
                         const int result = omega_play_entry(static_cast<int>(argv.size()), argv.data());
                         std::cout.flush();
                         std::cerr.flush();
                         std::cout.rdbuf(previous_out);
                         std::cerr.rdbuf(previous_err);
+                        std::cout.flags(previous_out_flags);
                         runtime_log.flush();
                         LOGI("Android play host returned with status %d", result);
                         write_startup_diagnostic(data_root, result == 0
