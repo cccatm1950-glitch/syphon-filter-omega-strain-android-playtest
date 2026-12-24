@@ -188,7 +188,7 @@ void handle_android_cmd(android_app*, int32_t command) {
         break;
     }
 }
-enum class TouchRole : std::uint8_t { none, left_stick, right_stick, dpad, face, shoulders, menu };
+enum class TouchRole : std::uint8_t { none, left_stick, right_stick, left_stick_click, right_stick_click, dpad, face, shoulders, menu };
 struct AndroidTouchFinger {
     int id = -1;
     TouchRole role = TouchRole::none;
@@ -228,11 +228,18 @@ void release_android_touch() {
     omega::clear_android_virtual_gamepad_state();
 }
 TouchRole touch_role_for(float x, float y, float width, float height) {
-    if (y < height * 0.18F) return TouchRole::shoulders;
-    if (x > width * 0.34F && x < width * 0.66F && y < height * 0.35F) return TouchRole::menu;
-    if (x < width * 0.42F && y < height * 0.56F) return TouchRole::dpad;
-    if (x < width * 0.48F && y >= height * 0.56F) return TouchRole::left_stick;
-    if (x >= width * 0.52F && y >= height * 0.56F) return TouchRole::right_stick;
+    const float nx = x / std::max(1.0F, width);
+    const float ny = y / std::max(1.0F, height);
+    if (ny < 0.18F) return TouchRole::shoulders;
+    if (nx > 0.34F && nx < 0.66F && ny < 0.35F) return TouchRole::menu;
+    // Dedicated, visible L3/R3 tap targets sit just above the analog wells.
+    if (ny >= 0.59F && ny <= 0.74F && nx >= 0.32F && nx <= 0.44F)
+        return TouchRole::left_stick_click;
+    if (ny >= 0.59F && ny <= 0.74F && nx >= 0.56F && nx <= 0.68F)
+        return TouchRole::right_stick_click;
+    if (nx < 0.42F && ny < 0.56F) return TouchRole::dpad;
+    if (nx < 0.48F && ny >= 0.56F) return TouchRole::left_stick;
+    if (nx >= 0.52F && ny >= 0.56F) return TouchRole::right_stick;
     return TouchRole::face;
 }
 void assign_touch_button(AndroidTouchFinger& finger, float x, float y, float width, float height) {
@@ -252,8 +259,17 @@ void assign_touch_button(AndroidTouchFinger& finger, float x, float y, float wid
         else { finger.button = omega::ds2::square; finger.pressure = omega::ds2::p_square; }
         break;
     case TouchRole::shoulders:
-        if (nx < 0.5F) { finger.button = omega::ds2::l1; finger.pressure = omega::ds2::p_l1; }
-        else { finger.button = omega::ds2::r1; finger.pressure = omega::ds2::p_r1; }
+        // Four independent shoulder targets across the top edge: L2, L1, R1, R2.
+        if (nx < 0.25F) { finger.button = omega::ds2::l2; finger.pressure = omega::ds2::p_l2; }
+        else if (nx < 0.50F) { finger.button = omega::ds2::l1; finger.pressure = omega::ds2::p_l1; }
+        else if (nx < 0.75F) { finger.button = omega::ds2::r1; finger.pressure = omega::ds2::p_r1; }
+        else { finger.button = omega::ds2::r2; finger.pressure = omega::ds2::p_r2; }
+        break;
+    case TouchRole::left_stick_click:
+        finger.button = omega::ds2::l3;
+        break;
+    case TouchRole::right_stick_click:
+        finger.button = omega::ds2::r3;
         break;
     case TouchRole::menu:
         finger.button = nx < 0.5F ? omega::ds2::select : omega::ds2::start;
