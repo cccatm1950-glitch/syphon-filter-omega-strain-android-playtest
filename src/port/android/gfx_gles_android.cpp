@@ -486,7 +486,12 @@ public:
                 for (unsigned i = 0; i < c.count; ++i) {
                     glActiveTexture(GL_TEXTURE0 + c.slot + i);
                     const auto* bound = c.objects[i] ? &texture(c.objects[i]) : nullptr;
-                    glBindTexture(bound ? bound->target() : GL_TEXTURE_2D, bound ? bound->id : 0);
+                    if (bound) {
+                        glBindTexture(bound->target(), bound->id);
+                    } else {
+                        glBindTexture(GL_TEXTURE_2D, 0);
+                        glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
+                    }
                 }
                 break;
             case Command::Op::update_buffer: {
