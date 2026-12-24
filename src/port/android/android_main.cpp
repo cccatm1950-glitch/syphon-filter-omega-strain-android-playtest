@@ -294,7 +294,7 @@ void assign_touch_target(AndroidTouchFinger& finger, float x, float y, float wid
     candidate(shoulder_r2, TouchRole::shoulders, omega::ds2::r2, omega::ds2::p_r2, shoulder_radius);
     candidate(left_stick_click, TouchRole::left_stick_click, omega::ds2::l3, none, button_radius);
     candidate(right_stick_click, TouchRole::right_stick_click, omega::ds2::r3, none, button_radius);
-    candidate(select, TouchRole::menu, omega::ds2::select, none, menu_radius);
+    candidate(omega::gfx::touch_layout::select, TouchRole::menu, omega::ds2::select, none, menu_radius);
     candidate(start, TouchRole::menu, omega::ds2::start, none, menu_radius);
     if (found) return;
 
