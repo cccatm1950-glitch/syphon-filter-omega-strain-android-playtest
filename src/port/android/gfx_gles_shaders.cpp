@@ -201,6 +201,148 @@ GLuint compile_shader(GLenum type, const char* source, const char* label, const 
     return shader;
 }
 
+constexpr char shadow_buffer_vertex_source[] = R"glsl(#version 300 es
+precision highp float;
+layout(location=0) in vec3 position;
+layout(location=1) in vec3 normal;
+layout(location=2) in vec2 uv;
+layout(location=3) in vec4 color;
+layout(location=4) in vec3 gore;
+layout(std140) uniform ShadowBlock { vec4 Shadow[8]; };
+out highp vec2 vUv;
+out highp vec4 vColor;
+void main() {
+    vec4 X = position.x * Shadow[0] + position.y * Shadow[1] +
+             position.z * Shadow[2] + Shadow[3];
+    vec4 scale = Shadow[4];
+    vec4 offset = Shadow[5];
+    gl_Position = vec4((2.0 * offset.x - 1.0) * X.w + 2.0 * scale.x * X.x,
+                       (1.0 - 2.0 * offset.y) * X.w - 2.0 * scale.y * X.y,
+                       0.5 * X.w, X.w);
+    vUv = uv;
+    vColor = color;
+}
+)glsl";
+
+constexpr char shadow_buffer_fragment_source[] = R"glsl(#version 300 es
+precision highp float;
+in highp vec2 vUv;
+in highp vec4 vColor;
+uniform sampler2D surfaceTexture;
+layout(std140) uniform ShadowBlock { vec4 Shadow[8]; };
+layout(location=0) out vec4 fragmentColor;
+void main() {
+    vec4 params = Shadow[7];
+    if (params.y < 1.5) {
+        fragmentColor = vec4(params.xxx, 128.0 / 255.0);
+        return;
+    }
+    vec4 color = vColor;
+    if (params.w > 0.5) color *= texture(surfaceTexture, vUv);
+    fragmentColor = vec4(clamp(color.rgb, 0.0, 1.0),
+                         clamp(color.a, 0.0, 1.0) * 128.0 / 255.0);
+}
+)glsl";
+
+constexpr char shadow_receiver_vertex_source[] = R"glsl(#version 300 es
+precision highp float;
+layout(location=0) in vec3 position;
+layout(location=1) in vec3 normal;
+layout(location=2) in vec2 uv;
+layout(location=3) in vec4 color;
+layout(location=4) in vec3 gore;
+layout(std140) uniform SceneBlock { vec4 Scene[11]; };
+layout(std140) uniform ShadowBlock { vec4 Shadow[8]; };
+out highp vec4 vX;
+out highp float vIntensityW;
+out highp float vW;
+out highp vec3 vNormal;
+void main() {
+    vec4 clipPosition = position.x * Scene[0] + position.y * Scene[1] +
+                        position.z * Scene[2] + Scene[3];
+    vX = position.x * Shadow[0] + position.y * Shadow[1] +
+         position.z * Shadow[2] + Shadow[3];
+    vec4 scale = Shadow[4];
+    vec4 offset = Shadow[5];
+    vec4 params = Shadow[7];
+    float intensity = params.y > 2.5 ? trunc(offset.z) : trunc(offset.z + scale.z * vX.z / vX.w);
+    vIntensityW = intensity * clipPosition.w;
+    vW = clipPosition.w;
+    vNormal = normal;
+    gl_Position = clipPosition;
+}
+)glsl";
+
+constexpr char shadow_receiver_fragment_source[] = R"glsl(#version 300 es
+precision highp float;
+in highp vec4 vX;
+in highp float vIntensityW;
+in highp float vW;
+in highp vec3 vNormal;
+uniform sampler2DArray shadowBuffers;
+uniform sampler2D projectorTexture;
+layout(std140) uniform ShadowBlock { vec4 Shadow[8]; };
+layout(location=0) out vec4 fragmentColor;
+void main() {
+    vec4 scale = Shadow[4];
+    vec4 offset = Shadow[5];
+    vec4 facing = Shadow[6];
+    vec4 params = Shadow[7];
+    if (any(greaterThan(abs(vX.xyz), vec3(abs(vX.w))))) discard;
+    if (dot(facing.xyz, vNormal) >= 0.0) discard;
+    float inputIntensity = vIntensityW / vW;
+    vec2 uv = offset.xy + scale.xy * vX.xy / vX.w;
+    if (params.y > 2.5) {
+        vec4 t = round(texture(projectorTexture, uv) * 255.0);
+        float raw = params.w > 0.5 ? t.a : (t.a >= 254.5 ? 128.0 : floor(t.a / 2.0));
+        float a3 = floor(raw * floor(inputIntensity) / 128.0);
+        if (a3 <= 0.0) discard;
+        fragmentColor = vec4(floor(t.rgb * a3 / 128.0) / 255.0, 0.0);
+        return;
+    }
+    float layer = clamp(round(params.z), 0.0, 31.0);
+    vec4 texel = round(texture(shadowBuffers, vec3(uv, layer)) * 255.0);
+    float intensity = floor(inputIntensity);
+    float alpha = floor(texel.a * intensity / 128.0);
+    if (alpha <= 0.0) discard;
+    if (params.y < 1.5) {
+        fragmentColor = vec4(floor(texel.rgb * intensity / 128.0) / 255.0, 0.0);
+        return;
+    }
+    fragmentColor = vec4(texel.rgb / 255.0, min(alpha / 128.0, 1.0));
+}
+)glsl";
+
+GLuint link_program(const char* vertex_source, const char* fragment_source, const char* label) {
+    const std::string vertex_label = std::string(label) + " vertex shader";
+    const GLuint vertex = compile_shader(GL_VERTEX_SHADER, vertex_source, vertex_label.c_str());
+    GLuint fragment = 0;
+    GLuint program = 0;
+    try {
+        const std::string fragment_label = std::string(label) + " fragment shader";
+        fragment = compile_shader(GL_FRAGMENT_SHADER, fragment_source, fragment_label.c_str());
+        program = glCreateProgram();
+        if (!program) throw std::runtime_error(std::string("GLES could not create ") + label + " program");
+        glAttachShader(program, vertex);
+        glAttachShader(program, fragment);
+        glLinkProgram(program);
+        GLint linked = GL_FALSE;
+        glGetProgramiv(program, GL_LINK_STATUS, &linked);
+        if (linked != GL_TRUE)
+            throw std::runtime_error(std::string("GLES ") + label + " program link failed: " + program_log(program));
+        glDetachShader(program, vertex);
+        glDetachShader(program, fragment);
+        glDeleteShader(vertex);
+        glDeleteShader(fragment);
+        return program;
+    } catch (...) {
+        if (program) glDeleteProgram(program);
+        if (fragment) glDeleteShader(fragment);
+        glDeleteShader(vertex);
+        throw;
+    }
+}
+
 }  // namespace
 
 GLuint create_scene_model_program(SceneAlphaVariant variant) {
@@ -240,6 +382,14 @@ GLuint create_scene_model_program(SceneAlphaVariant variant) {
         glDeleteShader(vertex);
         throw;
     }
+}
+
+GLuint create_shadow_buffer_program() {
+    return link_program(shadow_buffer_vertex_source, shadow_buffer_fragment_source, "shadow-buffer");
+}
+
+GLuint create_shadow_receiver_program() {
+    return link_program(shadow_receiver_vertex_source, shadow_receiver_fragment_source, "shadow-receiver");
 }
 
 namespace {
