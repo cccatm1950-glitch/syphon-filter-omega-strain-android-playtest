@@ -128,15 +128,31 @@ bool handle_android_joystick_motion(AInputEvent* event) {
     if ((source & AINPUT_SOURCE_JOYSTICK) != AINPUT_SOURCE_JOYSTICK) return false;
     const float lx = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_X, 0);
     const float ly = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_Y, 0);
-    const float rx = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_RX, 0);
-    const float ry = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_RY, 0);
-    // Android controllers expose triggers through different axis pairs. Prefer the
-    // dedicated trigger axes, then fall back to brake/gas and finally Z/RZ.
-    const auto trigger_axis = [event](int primary, int secondary, int legacy) {
+    float rx = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_RX, 0);
+    float ry = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_RY, 0);
+    const float z = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_Z, 0);
+    const float rz = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_RZ, 0);
+
+    // Some controllers expose the right stick on Z/RZ instead of RX/RY, while
+    // others use Z/RZ for centred-at-minus-one trigger axes. Detect the latter
+    // as a pair so a right-stick movement is not accidentally interpreted as
+    // half-pressed triggers.
+    const bool z_rz_are_triggers =
+        (z < -0.5F && rz < -0.5F) ||
+        (z > 0.1F && rz < -0.5F) ||
+        (rz > 0.1F && z < -0.5F);
+    if (std::abs(rx) < 0.01F && !z_rz_are_triggers) rx = z;
+    if (std::abs(ry) < 0.01F && !z_rz_are_triggers) ry = rz;
+
+    // Prefer dedicated trigger axes, then Android's brake/gas axes. Only use
+    // legacy Z/RZ triggers when the pair has the expected trigger resting range.
+    const auto trigger_axis = [event, z_rz_are_triggers](int primary, int secondary, int legacy) {
         float value = AMotionEvent_getAxisValue(event, primary, 0);
-        if (value <= 0.0F) value = AMotionEvent_getAxisValue(event, secondary, 0);
-        if (value <= 0.0F) value = AMotionEvent_getAxisValue(event, legacy, 0);
-        // Z/RZ are commonly centred at -1 when released and +1 when pressed.
+        if (value > 0.0F) return std::max(0.0F, std::min(1.0F, value));
+        value = AMotionEvent_getAxisValue(event, secondary, 0);
+        if (value > 0.0F) return std::max(0.0F, std::min(1.0F, value));
+        if (!z_rz_are_triggers) return 0.0F;
+        value = AMotionEvent_getAxisValue(event, legacy, 0);
         if (value < 0.0F) value = (value + 1.0F) * 0.5F;
         return std::max(0.0F, std::min(1.0F, value));
     };
