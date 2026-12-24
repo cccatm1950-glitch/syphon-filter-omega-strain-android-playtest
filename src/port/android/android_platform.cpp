@@ -19,6 +19,8 @@ std::mutex g_android_keys_mutex;
 KeyboardState g_android_keys{};
 std::mutex g_android_gamepad_mutex;
 std::optional<Ds2Pad> g_android_gamepad;
+std::optional<Ds2Pad> g_android_virtual_gamepad;
+bool g_android_virtual_axes_active = false;
 }
 void set_android_key_state(int virtual_key, bool down) {
     if (virtual_key <= 0 || virtual_key >= 256) return;
@@ -31,6 +33,7 @@ void clear_android_key_state() {
         g_android_keys.fill(false);
     }
     clear_android_gamepad_state();
+    clear_android_virtual_gamepad_state();
 }
 KeyboardState android_keyboard_state() {
     std::lock_guard lock(g_android_keys_mutex);
@@ -66,9 +69,33 @@ void clear_android_gamepad_state() {
     std::lock_guard lock(g_android_gamepad_mutex);
     g_android_gamepad.reset();
 }
+void set_android_virtual_gamepad_state(const std::optional<Ds2Pad>& state, bool axes_active) {
+    std::lock_guard lock(g_android_gamepad_mutex);
+    g_android_virtual_gamepad = state;
+    g_android_virtual_axes_active = state.has_value() && axes_active;
+}
+void clear_android_virtual_gamepad_state() {
+    std::lock_guard lock(g_android_gamepad_mutex);
+    g_android_virtual_gamepad.reset();
+    g_android_virtual_axes_active = false;
+}
 std::optional<Ds2Pad> android_gamepad_state() {
     std::lock_guard lock(g_android_gamepad_mutex);
-    return g_android_gamepad;
+    if (!g_android_gamepad && !g_android_virtual_gamepad) return std::nullopt;
+    Ds2Pad merged = g_android_gamepad.value_or(Ds2Pad{});
+    if (g_android_virtual_gamepad) {
+        const auto& touch = *g_android_virtual_gamepad;
+        merged.held |= touch.held;
+        for (std::size_t i = 0; i < merged.pressure.size(); ++i)
+            merged.pressure[i] = std::max(merged.pressure[i], touch.pressure[i]);
+        if (g_android_virtual_axes_active) {
+            merged.left_x = touch.left_x;
+            merged.left_y = touch.left_y;
+            merged.right_x = touch.right_x;
+            merged.right_y = touch.right_y;
+        }
+    }
+    return merged;
 }
 std::string process_memory_line() {
     rusage usage{};

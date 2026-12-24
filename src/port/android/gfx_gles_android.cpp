@@ -1,19 +1,34 @@
 #include "gfx_device.hpp"
 #include "gfx_gles_shaders.hpp"
 #include "egl_context_android.hpp"
+#include "gfx_gles_android.hpp"
+#include "android_input.hpp"
 
 #include <GLES3/gl3.h>
 
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <cmath>
 #include <memory>
+#include <mutex>
+#include <android/log.h>
 #include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
 
 namespace omega::gfx {
+
+namespace {
+std::mutex g_touch_overlay_mutex;
+TouchOverlayState g_touch_overlay_state{};
+}
+void set_android_touch_overlay_state(const TouchOverlayState& state) {
+    std::lock_guard<std::mutex> lock(g_touch_overlay_mutex);
+    g_touch_overlay_state = state;
+}
+
 namespace {
 
 void check_gl(const char* operation) {
@@ -92,6 +107,7 @@ public:
     ~GlesDevice() override {
         programs_.fill(0);
         if (vao_) glDeleteVertexArrays(1, &vao_);
+        if (target_framebuffer_) glDeleteFramebuffers(1, &target_framebuffer_);
     }
     const std::string& name() const override { return name_; }
     Capabilities capabilities() const override { return {}; }
@@ -204,10 +220,51 @@ public:
         for (const Command& c : list.commands()) {
             switch (c.op) {
             case Command::Op::set_targets: {
-                if (c.count > 1 || c.objects[2])
-                    throw std::runtime_error("Android GLES: multiple colour targets and depth attachments are not implemented");
-                if (!c.count || !c.objects[0]) glBindFramebuffer(GL_FRAMEBUFFER, 0);
-                else glBindFramebuffer(GL_FRAMEBUFFER, texture(c.objects[0]).framebuffer);
+                // The initial Android backend supports one colour attachment plus an
+                // optional depth/stencil attachment. GLES requires these attachments
+                // to be bound to the same framebuffer for depth-tested rendering.
+                if (c.count > 1)
+                    throw std::runtime_error("Android GLES: multiple colour targets are not implemented");
+
+                const GlesTexture* colour = (c.count && c.objects[0])
+                    ? &texture(c.objects[0]) : nullptr;
+                const GlesTexture* depth = c.objects[2]
+                    ? &texture(c.objects[2]) : nullptr;
+
+                // A null texture or the swap-chain texture denotes EGL framebuffer zero.
+                if ((!colour || !colour->id) && !depth) {
+                    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+                    break;
+                }
+                if (colour && !colour->id) {
+                    // The EGL surface already owns its depth buffer; it cannot be
+                    // combined with an application texture in a user-created FBO.
+                    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+                    break;
+                }
+
+                if (!target_framebuffer_)
+                    glGenFramebuffers(1, &target_framebuffer_);
+                glBindFramebuffer(GL_FRAMEBUFFER, target_framebuffer_);
+
+                if (colour) {
+                    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                                           GL_TEXTURE_2D, colour->id, 0);
+                    const GLenum draw_buffer = GL_COLOR_ATTACHMENT0;
+                    glDrawBuffers(1, &draw_buffer);
+                    glReadBuffer(GL_COLOR_ATTACHMENT0);
+                } else {
+                    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                                           GL_TEXTURE_2D, 0, 0);
+                    const GLenum no_colour_buffer = GL_NONE;
+                    glDrawBuffers(1, &no_colour_buffer);
+                    glReadBuffer(GL_NONE);
+                }
+
+                glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT,
+                                       GL_TEXTURE_2D, depth ? depth->id : 0, 0);
+                if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+                    throw std::runtime_error("Android GLES: incomplete combined colour/depth framebuffer");
                 break;
             }
             case Command::Op::set_viewport:
@@ -394,6 +451,132 @@ private:
     std::string name_;
     std::array<GLuint, program_count> programs_{};
     GLuint vao_ = 0;
+    GLuint target_framebuffer_ = 0;
+};
+
+
+class TouchOverlay final {
+public:
+    TouchOverlay() {
+        static const char* vertex =
+            "#version 300 es\n"
+            "layout(location=0) in vec2 position;\n"
+            "void main(){ gl_Position=vec4(position,0.0,1.0); }\n";
+        static const char* fragment =
+            "#version 300 es\n"
+            "precision mediump float;\n"
+            "uniform vec4 tint;\n"
+            "out vec4 colour;\n"
+            "void main(){ colour=tint; }\n";
+        const auto compile = [](GLenum type, const char* source) {
+            GLuint shader=glCreateShader(type);
+            glShaderSource(shader,1,&source,nullptr);
+            glCompileShader(shader);
+            GLint ok=GL_FALSE; glGetShaderiv(shader,GL_COMPILE_STATUS,&ok);
+            if(!ok){ glDeleteShader(shader); throw std::runtime_error("Android GLES: touch overlay shader compilation failed"); }
+            return shader;
+        };
+        const GLuint vs=compile(GL_VERTEX_SHADER,vertex);
+        const GLuint fs=compile(GL_FRAGMENT_SHADER,fragment);
+        program_=glCreateProgram();
+        glAttachShader(program_,vs); glAttachShader(program_,fs); glLinkProgram(program_);
+        glDeleteShader(vs); glDeleteShader(fs);
+        GLint linked=GL_FALSE; glGetProgramiv(program_,GL_LINK_STATUS,&linked);
+        if(!linked){ glDeleteProgram(program_); program_=0; throw std::runtime_error("Android GLES: touch overlay program link failed"); }
+        tint_=glGetUniformLocation(program_,"tint");
+        glGenVertexArrays(1,&vao_); glGenBuffers(1,&vbo_);
+        if(!vao_||!vbo_) throw std::runtime_error("Android GLES: touch overlay buffers unavailable");
+    }
+    ~TouchOverlay(){ if(vbo_)glDeleteBuffers(1,&vbo_); if(vao_)glDeleteVertexArrays(1,&vao_); if(program_)glDeleteProgram(program_); }
+    void draw(unsigned width,unsigned height) {
+        if(width<1||height<1)return;
+        TouchOverlayState overlay_state{};
+        { std::lock_guard<std::mutex> lock(g_touch_overlay_mutex); overlay_state = g_touch_overlay_state; }
+        GLint old_program=0,old_vao=0,old_array=0,old_viewport[4]{},old_src_rgb=0,old_dst_rgb=0,old_src_alpha=0,old_dst_alpha=0,old_eq_rgb=0,old_eq_alpha=0;
+        GLint old_draw_framebuffer=0,old_read_framebuffer=0,old_scissor_box[4]{};
+        GLboolean old_depth_mask=GL_TRUE;
+        glGetIntegerv(GL_CURRENT_PROGRAM,&old_program); glGetIntegerv(GL_VERTEX_ARRAY_BINDING,&old_vao);
+        glGetIntegerv(GL_ARRAY_BUFFER_BINDING,&old_array); glGetIntegerv(GL_VIEWPORT,old_viewport);
+        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&old_draw_framebuffer);
+        glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&old_read_framebuffer);
+        glGetIntegerv(GL_SCISSOR_BOX,old_scissor_box);
+        glGetBooleanv(GL_DEPTH_WRITEMASK,&old_depth_mask);
+        glGetIntegerv(GL_BLEND_SRC_RGB,&old_src_rgb); glGetIntegerv(GL_BLEND_DST_RGB,&old_dst_rgb);
+        glGetIntegerv(GL_BLEND_SRC_ALPHA,&old_src_alpha); glGetIntegerv(GL_BLEND_DST_ALPHA,&old_dst_alpha);
+        glGetIntegerv(GL_BLEND_EQUATION_RGB,&old_eq_rgb); glGetIntegerv(GL_BLEND_EQUATION_ALPHA,&old_eq_alpha);
+        const GLboolean blend=glIsEnabled(GL_BLEND),depth=glIsEnabled(GL_DEPTH_TEST),scissor=glIsEnabled(GL_SCISSOR_TEST),cull=glIsEnabled(GL_CULL_FACE);
+        glBindFramebuffer(GL_FRAMEBUFFER,0); glViewport(0,0,(GLsizei)width,(GLsizei)height);
+        glDisable(GL_DEPTH_TEST); glDisable(GL_SCISSOR_TEST); glDisable(GL_CULL_FACE);
+        glEnable(GL_BLEND); glBlendEquation(GL_FUNC_ADD); glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+        glUseProgram(program_); glBindVertexArray(vao_); glBindBuffer(GL_ARRAY_BUFFER,vbo_);
+        glEnableVertexAttribArray(0); glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,2*sizeof(float),nullptr);
+        const auto circle=[&](float cx,float cy,float radius,float r,float g,float b,float a) {
+            std::vector<float> v; v.reserve(2*22);
+            v.push_back(2.0F*cx/width-1.0F); v.push_back(1.0F-2.0F*cy/height);
+            for(int i=0;i<=20;++i){ const float angle=6.28318530718F*float(i)/20.0F;
+                const float x=cx+std::cos(angle)*radius,y=cy+std::sin(angle)*radius;
+                v.push_back(2.0F*x/width-1.0F); v.push_back(1.0F-2.0F*y/height); }
+            glBufferData(GL_ARRAY_BUFFER,(GLsizeiptr)(v.size()*sizeof(float)),v.data(),GL_STREAM_DRAW);
+            glUniform4f(tint_,r,g,b,a); glDrawArrays(GL_TRIANGLE_FAN,0,(GLsizei)(v.size()/2));
+        };
+        const auto pad_button=[&](float x,float y,float radius,bool pressed=false){
+            circle(x,y,radius,pressed?0.22F:0.72F,pressed?0.92F:0.82F,pressed?1.0F:0.94F,pressed?0.66F:0.24F);
+            circle(x,y,radius*0.72F,pressed?0.04F:0.08F,pressed?0.34F:0.12F,pressed?0.48F:0.18F,pressed?0.82F:0.38F);
+            if(pressed) circle(x,y,radius*1.12F,0.32F,0.92F,1.0F,0.28F);
+        };
+        const float unit=std::min((float)width,(float)height);
+        const float r=unit*0.052F;
+        // Left D-pad cluster, matching the upper-left touch zone.
+        const float dr=r*0.62F;
+        pad_button(width*0.17F,height*0.34F,dr,(overlay_state.pressed_buttons&omega::ds2::up)!=0); // Up
+        pad_button(width*0.22F,height*0.43F,dr,(overlay_state.pressed_buttons&omega::ds2::right)!=0); // Right
+        pad_button(width*0.17F,height*0.52F,dr,(overlay_state.pressed_buttons&omega::ds2::down)!=0); // Down
+        pad_button(width*0.12F,height*0.43F,dr,(overlay_state.pressed_buttons&omega::ds2::left)!=0); // Left
+        // Face-button diamond, positioned inside the matching touch zones.
+        const float fr=r*0.62F;
+        pad_button(width*0.84F,height*0.29F,fr,(overlay_state.pressed_buttons&omega::ds2::triangle)!=0); // Triangle
+        pad_button(width*0.92F,height*0.41F,fr,(overlay_state.pressed_buttons&omega::ds2::circle)!=0); // Circle
+        pad_button(width*0.84F,height*0.52F,fr,(overlay_state.pressed_buttons&omega::ds2::cross)!=0); // Cross
+        pad_button(width*0.76F,height*0.41F,fr,(overlay_state.pressed_buttons&omega::ds2::square)!=0); // Square
+        // Analog stick wells and neutral thumb pads.
+        const float sr=unit*0.085F;
+        circle(width*0.20F,height*0.79F,sr,0.78F,0.86F,0.96F,overlay_state.left_stick_active?0.38F:0.20F);
+        circle(width*0.80F,height*0.79F,sr,0.78F,0.86F,0.96F,overlay_state.right_stick_active?0.38F:0.20F);
+        const float stick_travel=sr*0.42F;
+        const float lcx=width*0.20F+overlay_state.left_x*stick_travel;
+        const float lcy=height*0.79F+overlay_state.left_y*stick_travel;
+        const float rcx=width*0.80F+overlay_state.right_x*stick_travel;
+        const float rcy=height*0.79F+overlay_state.right_y*stick_travel;
+        circle(lcx,lcy,sr*0.58F,overlay_state.left_stick_active?0.18F:0.10F,overlay_state.left_stick_active?0.62F:0.15F,overlay_state.left_stick_active?0.92F:0.22F,overlay_state.left_stick_active?0.88F:0.56F);
+        circle(rcx,rcy,sr*0.58F,overlay_state.right_stick_active?0.18F:0.10F,overlay_state.right_stick_active?0.62F:0.15F,overlay_state.right_stick_active?0.92F:0.22F,overlay_state.right_stick_active?0.88F:0.56F);
+        // Four separate shoulder buttons: L2/L1 on the left, R1/R2 on the right.
+        const float pillh=unit*0.027F;
+        const auto shoulder=[&](float x,std::uint16_t mask){const bool down=(overlay_state.pressed_buttons&mask)!=0;circle(x,height*0.10F,pillh,down?0.18F:0.75F,down?0.72F:0.84F,down?1.0F:0.96F,down?0.86F:0.34F);};
+        shoulder(width*0.13F,omega::ds2::l2); shoulder(width*0.37F,omega::ds2::l1);
+        shoulder(width*0.63F,omega::ds2::r1); shoulder(width*0.87F,omega::ds2::r2);
+        // Dedicated L3/R3 click targets, separate from analog movement zones.
+        pad_button(width*0.38F,height*0.66F,fr,(overlay_state.pressed_buttons&omega::ds2::l3)!=0);
+        pad_button(width*0.62F,height*0.66F,fr,(overlay_state.pressed_buttons&omega::ds2::r3)!=0);
+        // Select and Start remain centered above the face controls and light while held.
+        const bool select_down=(overlay_state.pressed_buttons&omega::ds2::select)!=0;
+        const bool start_down=(overlay_state.pressed_buttons&omega::ds2::start)!=0;
+        circle(width*0.44F,height*0.22F,pillh*0.8F,select_down?0.18F:0.75F,select_down?0.72F:0.84F,select_down?1.0F:0.96F,select_down?0.86F:0.32F);
+        circle(width*0.56F,height*0.22F,pillh*0.8F,start_down?0.18F:0.75F,start_down?0.72F:0.84F,start_down?1.0F:0.96F,start_down?0.86F:0.32F);
+        glBindVertexArray((GLuint)old_vao); glBindBuffer(GL_ARRAY_BUFFER,(GLuint)old_array);
+        glUseProgram((GLuint)old_program); glViewport(old_viewport[0],old_viewport[1],old_viewport[2],old_viewport[3]);
+        glBlendEquationSeparate((GLenum)old_eq_rgb,(GLenum)old_eq_alpha);
+        glBlendFuncSeparate((GLenum)old_src_rgb,(GLenum)old_dst_rgb,(GLenum)old_src_alpha,(GLenum)old_dst_alpha);
+        if(!blend)glDisable(GL_BLEND); if(depth)glEnable(GL_DEPTH_TEST);else glDisable(GL_DEPTH_TEST);
+        if(scissor)glEnable(GL_SCISSOR_TEST); else glDisable(GL_SCISSOR_TEST);
+        if(cull)glEnable(GL_CULL_FACE); else glDisable(GL_CULL_FACE);
+        glScissor(old_scissor_box[0],old_scissor_box[1],old_scissor_box[2],old_scissor_box[3]);
+        glDepthMask(old_depth_mask);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER,static_cast<GLuint>(old_draw_framebuffer));
+        glBindFramebuffer(GL_READ_FRAMEBUFFER,static_cast<GLuint>(old_read_framebuffer));
+    }
+private:
+    GLuint program_=0,vao_=0,vbo_=0;
+    GLint tint_=-1;
 };
 
 class GlesSwapChain final : public SwapChain {
@@ -429,6 +612,18 @@ public:
         height_ = height;
     }
     Presented present(unsigned, const char* label) override {
+        if (!touch_overlay_disabled_) {
+            try {
+                if (!touch_overlay_) touch_overlay_ = std::make_unique<TouchOverlay>();
+                touch_overlay_->draw(width_, height_);
+            } catch (const std::exception& error) {
+                // A cosmetic control overlay must never take down the game frontend.
+                __android_log_print(ANDROID_LOG_ERROR, "OmegaStrain", "Touch overlay disabled: %s", error.what());
+                touch_overlay_.reset();
+                touch_overlay_disabled_ = true;
+                while (glGetError() != GL_NO_ERROR) {}
+            }
+        }
         if (!context_->swap_buffers())
             throw std::runtime_error(std::string("Android GLES: EGL surface lost during ") +
                                      (label ? label : "present"));
@@ -438,6 +633,8 @@ private:
     std::shared_ptr<Device> device_;
     gles::AndroidEglContext* context_;
     unsigned width_ = 0, height_ = 0;
+    std::unique_ptr<TouchOverlay> touch_overlay_;
+    bool touch_overlay_disabled_ = false;
 };
 
 }  // namespace
