@@ -156,14 +156,38 @@ public:
         else
             glTexStorage2D(target, static_cast<GLsizei>(std::max(1u, desc.mips)), internal,
                            static_cast<GLsizei>(desc.width), static_cast<GLsizei>(desc.height));
-        if (levels && levels[0].data) {
+        if (levels) {
+            // Match the D3D11 backend: every supplied mip level is initialized.
+            // Leaving allocated mip levels undefined produces speckled or banded
+            // surfaces whenever the sampler minifies a texture.
+            GLint previous_unpack_alignment = 4;
+            GLint previous_unpack_row_length = 0;
+            glGetIntegerv(GL_UNPACK_ALIGNMENT, &previous_unpack_alignment);
+            glGetIntegerv(GL_UNPACK_ROW_LENGTH, &previous_unpack_row_length);
             glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-            if (target == GL_TEXTURE_2D_ARRAY)
-                glTexSubImage3D(target, 0, 0, 0, 0, static_cast<GLsizei>(desc.width),
-                                static_cast<GLsizei>(desc.height), 1, format, type, levels[0].data);
-            else
-                glTexSubImage2D(target, 0, 0, 0, static_cast<GLsizei>(desc.width),
-                                static_cast<GLsizei>(desc.height), format, type, levels[0].data);
+            const unsigned bytes_per_pixel =
+                (desc.format == Format::r8) ? 1u : 4u;
+            for (unsigned mip = 0; mip < desc.mips; ++mip) {
+                if (!levels[mip].data) continue;
+                const unsigned width = std::max(1u, desc.width >> mip);
+                const unsigned height = std::max(1u, desc.height >> mip);
+                const unsigned row_pitch = levels[mip].row_pitch
+                    ? levels[mip].row_pitch : width * bytes_per_pixel;
+                if (row_pitch % bytes_per_pixel != 0)
+                    throw std::runtime_error("Android GLES: texture mip row pitch is not pixel aligned");
+                glPixelStorei(GL_UNPACK_ROW_LENGTH,
+                              static_cast<GLint>(row_pitch / bytes_per_pixel));
+                if (target == GL_TEXTURE_2D_ARRAY)
+                    glTexSubImage3D(target, static_cast<GLint>(mip), 0, 0, 0,
+                                    static_cast<GLsizei>(width), static_cast<GLsizei>(height), 1,
+                                    format, type, levels[mip].data);
+                else
+                    glTexSubImage2D(target, static_cast<GLint>(mip), 0, 0,
+                                    static_cast<GLsizei>(width), static_cast<GLsizei>(height),
+                                    format, type, levels[mip].data);
+            }
+            glPixelStorei(GL_UNPACK_ROW_LENGTH, previous_unpack_row_length);
+            glPixelStorei(GL_UNPACK_ALIGNMENT, previous_unpack_alignment);
         }
         glTexParameteri(target, GL_TEXTURE_BASE_LEVEL, 0);
         glTexParameteri(target, GL_TEXTURE_MAX_LEVEL, static_cast<GLint>(desc.mips - 1));
