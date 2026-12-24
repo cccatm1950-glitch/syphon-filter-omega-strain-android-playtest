@@ -11,6 +11,8 @@
 #include <cstring>
 #include <cmath>
 #include <memory>
+#include <mutex>
+#include <android/log.h>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -18,8 +20,12 @@
 
 namespace omega::gfx {
 
-namespace { TouchOverlayState g_touch_overlay_state{}; }
+namespace {
+std::mutex g_touch_overlay_mutex;
+TouchOverlayState g_touch_overlay_state{};
+}
 void set_android_touch_overlay_state(const TouchOverlayState& state) {
+    std::lock_guard<std::mutex> lock(g_touch_overlay_mutex);
     g_touch_overlay_state = state;
 }
 
@@ -484,9 +490,17 @@ public:
     ~TouchOverlay(){ if(vbo_)glDeleteBuffers(1,&vbo_); if(vao_)glDeleteVertexArrays(1,&vao_); if(program_)glDeleteProgram(program_); }
     void draw(unsigned width,unsigned height) {
         if(width<1||height<1)return;
+        TouchOverlayState overlay_state{};
+        { std::lock_guard<std::mutex> lock(g_touch_overlay_mutex); overlay_state = g_touch_overlay_state; }
         GLint old_program=0,old_vao=0,old_array=0,old_viewport[4]{},old_src_rgb=0,old_dst_rgb=0,old_src_alpha=0,old_dst_alpha=0,old_eq_rgb=0,old_eq_alpha=0;
+        GLint old_draw_framebuffer=0,old_read_framebuffer=0,old_scissor_box[4]{};
+        GLboolean old_depth_mask=GL_TRUE;
         glGetIntegerv(GL_CURRENT_PROGRAM,&old_program); glGetIntegerv(GL_VERTEX_ARRAY_BINDING,&old_vao);
         glGetIntegerv(GL_ARRAY_BUFFER_BINDING,&old_array); glGetIntegerv(GL_VIEWPORT,old_viewport);
+        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&old_draw_framebuffer);
+        glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING,&old_read_framebuffer);
+        glGetIntegerv(GL_SCISSOR_BOX,old_scissor_box);
+        glGetBooleanv(GL_DEPTH_WRITEMASK,&old_depth_mask);
         glGetIntegerv(GL_BLEND_SRC_RGB,&old_src_rgb); glGetIntegerv(GL_BLEND_DST_RGB,&old_dst_rgb);
         glGetIntegerv(GL_BLEND_SRC_ALPHA,&old_src_alpha); glGetIntegerv(GL_BLEND_DST_ALPHA,&old_dst_alpha);
         glGetIntegerv(GL_BLEND_EQUATION_RGB,&old_eq_rgb); glGetIntegerv(GL_BLEND_EQUATION_ALPHA,&old_eq_alpha);
@@ -553,7 +567,12 @@ public:
         glBlendEquationSeparate((GLenum)old_eq_rgb,(GLenum)old_eq_alpha);
         glBlendFuncSeparate((GLenum)old_src_rgb,(GLenum)old_dst_rgb,(GLenum)old_src_alpha,(GLenum)old_dst_alpha);
         if(!blend)glDisable(GL_BLEND); if(depth)glEnable(GL_DEPTH_TEST);else glDisable(GL_DEPTH_TEST);
-        if(scissor)glEnable(GL_SCISSOR_TEST); if(cull)glEnable(GL_CULL_FACE);
+        if(scissor)glEnable(GL_SCISSOR_TEST); else glDisable(GL_SCISSOR_TEST);
+        if(cull)glEnable(GL_CULL_FACE); else glDisable(GL_CULL_FACE);
+        glScissor(old_scissor_box[0],old_scissor_box[1],old_scissor_box[2],old_scissor_box[3]);
+        glDepthMask(old_depth_mask);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER,static_cast<GLuint>(old_draw_framebuffer));
+        glBindFramebuffer(GL_READ_FRAMEBUFFER,static_cast<GLuint>(old_read_framebuffer));
     }
 private:
     GLuint program_=0,vao_=0,vbo_=0;
@@ -593,8 +612,18 @@ public:
         height_ = height;
     }
     Presented present(unsigned, const char* label) override {
-        if (!touch_overlay_) touch_overlay_ = std::make_unique<TouchOverlay>();
-        touch_overlay_->draw(width_, height_);
+        if (!touch_overlay_disabled_) {
+            try {
+                if (!touch_overlay_) touch_overlay_ = std::make_unique<TouchOverlay>();
+                touch_overlay_->draw(width_, height_);
+            } catch (const std::exception& error) {
+                // A cosmetic control overlay must never take down the game frontend.
+                __android_log_print(ANDROID_LOG_ERROR, "OmegaStrain", "Touch overlay disabled: %s", error.what());
+                touch_overlay_.reset();
+                touch_overlay_disabled_ = true;
+                while (glGetError() != GL_NO_ERROR) {}
+            }
+        }
         if (!context_->swap_buffers())
             throw std::runtime_error(std::string("Android GLES: EGL surface lost during ") +
                                      (label ? label : "present"));
@@ -605,6 +634,7 @@ private:
     gles::AndroidEglContext* context_;
     unsigned width_ = 0, height_ = 0;
     std::unique_ptr<TouchOverlay> touch_overlay_;
+    bool touch_overlay_disabled_ = false;
 };
 
 }  // namespace
