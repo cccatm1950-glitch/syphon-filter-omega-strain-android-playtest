@@ -132,13 +132,20 @@ public:
         }
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, static_cast<GLint>(desc.mips - 1));
-        if (desc.bind & bind_target) {
+        // Depth textures can be clear targets without also carrying bind_target.
+        // Give them a depth-only framebuffer so clear_depth can operate on them.
+        if (desc.bind & (bind_target | bind_depth)) {
             glGenFramebuffers(1, &out->framebuffer);
             glBindFramebuffer(GL_FRAMEBUFFER, out->framebuffer);
-            if (desc.bind & bind_depth)
+            if (desc.bind & bind_depth) {
                 glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D, out->id, 0);
-            else
+                // GLES requires depth-only framebuffers to have no colour read/draw buffer.
+                const GLenum no_colour_buffer = GL_NONE;
+                glDrawBuffers(1, &no_colour_buffer);
+                glReadBuffer(GL_NONE);
+            } else {
                 glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, out->id, 0);
+            }
             if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
                 throw std::runtime_error(std::string("Android GLES: incomplete framebuffer: ") +
                                          (labels.target ? labels.target : "unnamed target"));
@@ -213,8 +220,45 @@ public:
                     glClear(GL_COLOR_BUFFER_BIT);
                 }
                 break;
-            case Command::Op::clear_depth:
-                throw std::runtime_error("Android GLES: depth clear is not implemented yet");
+            case Command::Op::clear_depth: {
+                if (!c.objects[0])
+                    throw std::runtime_error("Android GLES: depth clear requires a depth texture");
+                const auto& depth = texture(c.objects[0]);
+                if (!depth.framebuffer)
+                    throw std::runtime_error("Android GLES: depth texture has no framebuffer");
+
+                // Match the D3D/Vulkan clear semantics: a depth clear is independent
+                // of the current depth-write mask and scissor rectangle.
+                GLint previous_framebuffer = 0;
+                GLint previous_stencil_mask = 0;
+                GLboolean previous_depth_mask = GL_TRUE;
+                const GLboolean scissor_enabled = glIsEnabled(GL_SCISSOR_TEST);
+                glGetIntegerv(GL_FRAMEBUFFER_BINDING, &previous_framebuffer);
+                glGetIntegerv(GL_STENCIL_WRITEMASK, &previous_stencil_mask);
+                glGetBooleanv(GL_DEPTH_WRITEMASK, &previous_depth_mask);
+
+                glBindFramebuffer(GL_FRAMEBUFFER, depth.framebuffer);
+                glDisable(GL_SCISSOR_TEST);
+                glDepthMask(GL_TRUE);
+                glStencilMask(~0u);
+
+                const bool clear_depth = (c.flags & CommandList::clear_depth_bit) != 0;
+                const bool clear_stencil = (c.flags & CommandList::clear_stencil_bit) != 0;
+                const GLint stencil = static_cast<GLint>(c.a);
+                if (clear_depth && clear_stencil) {
+                    glClearBufferfi(GL_DEPTH_STENCIL, 0, c.values[0], stencil);
+                } else if (clear_depth) {
+                    glClearBufferfv(GL_DEPTH, 0, &c.values[0]);
+                } else if (clear_stencil) {
+                    glClearBufferiv(GL_STENCIL, 0, &stencil);
+                }
+
+                glDepthMask(previous_depth_mask);
+                glStencilMask(static_cast<GLuint>(previous_stencil_mask));
+                if (scissor_enabled) glEnable(GL_SCISSOR_TEST);
+                glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(previous_framebuffer));
+                break;
+            }
             case Command::Op::clear_rects: {
                 const auto* rects = reinterpret_cast<const Rect*>(list.arena(c.c));
                 // gfx::Rect coordinates use a top-left origin; GLES scissor coordinates
