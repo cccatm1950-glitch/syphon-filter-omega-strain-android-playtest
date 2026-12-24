@@ -8,6 +8,7 @@
 #include <unistd.h>
 #include <filesystem>
 #include <fstream>
+#include <iostream>
 #include <cmath>
 #include <algorithm>
 #include <array>
@@ -517,10 +518,21 @@ extern "C" void android_main(struct android_app* app) {
                         write_startup_diagnostic(data_root, "Starting native front-end and gameplay runtime");
                         LOGI("Android EGL window attached: %ux%u (%s); starting complete play host",
                              egl.width(), egl.height(), egl.description().c_str());
+                        // Capture the native host's own diagnostics. Its top-level exception
+                        // handler writes the actionable failure to stderr; without this file
+                        // Android's startup log only reports the generic non-zero exit code.
+                        std::ofstream runtime_log(data_root + "/native-runtime.log", std::ios::trunc);
+                        auto* previous_out = std::cout.rdbuf(runtime_log.rdbuf());
+                        auto* previous_err = std::cerr.rdbuf(runtime_log.rdbuf());
                         const int result = omega_play_entry(static_cast<int>(argv.size()), argv.data());
+                        std::cout.flush();
+                        std::cerr.flush();
+                        std::cout.rdbuf(previous_out);
+                        std::cerr.rdbuf(previous_err);
+                        runtime_log.flush();
                         LOGI("Android play host returned with status %d", result);
                         write_startup_diagnostic(data_root, result == 0
-                            ? "Native play host returned" : "ERROR: Native play host returned a failure status");
+                            ? "Native play host returned" : "ERROR: Native play host returned a failure status; see native-runtime.log");
                         g_android_host = nullptr;
                     } else {
                         LOGE("Android EGL attach failed; will retry when the window is available");
