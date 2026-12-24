@@ -457,6 +457,53 @@ GLuint create_particle_sprite_program() {
 }
 
 namespace {
+constexpr char particle_haze_vertex_source[] = R"glsl(#version 300 es
+precision highp float;
+layout(location=0) in vec3 position;
+layout(location=1) in vec2 uv;
+layout(location=2) in vec2 st;
+layout(location=3) in vec4 colour;
+out highp vec2 vUv;
+out highp vec2 vSt;
+out highp vec4 vColour;
+void main() {
+    gl_Position = vec4(position, 1.0);
+    vUv = uv;
+    vSt = st;
+    vColour = colour;
+}
+)glsl";
+constexpr char particle_haze_fragment_source[] = R"glsl(#version 300 es
+precision highp float;
+precision highp int;
+in highp vec2 vUv;
+in highp vec2 vSt;
+in highp vec4 vColour;
+uniform sampler2D imageTexture;
+uniform sampler2D screenFxTexture;
+uniform sampler2D frameCopyTexture;
+layout(location=0) out vec4 fragmentColor;
+layout(location=1) out float frameAlpha;
+void main() {
+    float ad = min(floor(texture(imageTexture, vUv).a * 255.0 / 2.0 * vColour.a), 255.0);
+    frameAlpha = ad / 255.0;
+    vec4 fx = texture(screenFxTexture, vSt);
+    ivec2 pixel = ivec2(gl_FragCoord.xy);
+    vec3 cd = round(texelFetch(frameCopyTexture, pixel, 0).rgb * 255.0);
+    if (fx.a * 128.0 * vColour.a < 1.0) {
+        fragmentColor = vec4(cd / 255.0, 0.0);
+        return;
+    }
+    vec3 cs = min(floor(fx.rgb * 255.0 * vColour.rgb + 1.0 / 512.0), 255.0);
+    fragmentColor = vec4(clamp(floor((cs - cd) * ad / 128.0) + cd, 0.0, 255.0) / 255.0, 0.0);
+}
+)glsl";
+}
+GLuint create_particle_haze_program() {
+    return link_program(particle_haze_vertex_source, particle_haze_fragment_source, "particle-haze");
+}
+
+namespace {
 constexpr char corona_vertex_source[] = R"glsl(#version 300 es
 precision highp float;
 layout(location=0) in vec4 position;
