@@ -4554,6 +4554,11 @@ std::optional<std::uint32_t> mods_texture_cap_flag;   // --mods-texture-cap <MB>
             return run_card_command(*card_command,std::cout,summary);
         }
         FrontendOptions frontend_options;
+#ifdef OMEGA_ANDROID
+        // Android currently has no real-time audio output device; keep the
+        // native front-end path consistent with the former Android launcher.
+        frontend_options.audio=false;
+#endif
         if(frontend){
             if(iso.empty())throw std::runtime_error("--frontend needs --iso");
             if(frontend_hidden&&frontend_script.empty())throw std::runtime_error("--frontend-hidden needs --frontend-script");
