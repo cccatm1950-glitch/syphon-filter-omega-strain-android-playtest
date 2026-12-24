@@ -593,11 +593,16 @@ public:
                 const auto& source = texture(c.objects[1]);
                 const auto& dd = destination.desc();
                 const auto& sd = source.desc();
-                if (!destination.id || !source.id)
-                    throw std::runtime_error("Android GLES: cannot copy the EGL swap-chain framebuffer as a texture");
+                if (!destination.id)
+                    throw std::runtime_error("Android GLES: texture copy destination is not a texture");
+                const bool source_is_swap_chain = !source.id;
+                if (source_is_swap_chain && (sd.layers != 1 || sd.mips != 1 || sd.samples != 1))
+                    throw std::runtime_error("Android GLES: swap-chain copies require a single-sample 2D source");
                 if (dd.format != sd.format)
                     throw std::runtime_error("Android GLES: texture copy requires matching formats");
                 const bool depth_copy = sd.format == Format::d24s8;
+                if (source_is_swap_chain && depth_copy)
+                    throw std::runtime_error("Android GLES: the EGL swap-chain has no copyable depth texture");
                 if (depth_copy != (dd.format == Format::d24s8))
                     throw std::runtime_error("Android GLES: incompatible colour/depth texture copy");
                 if (!copy_read_framebuffer_) glGenFramebuffers(1, &copy_read_framebuffer_);
@@ -656,8 +661,14 @@ public:
                         copy_height > destination_height - destination_y)
                         throw std::runtime_error("Android GLES: texture copy destination rectangle is out of range");
 
-                    glBindFramebuffer(GL_READ_FRAMEBUFFER, copy_read_framebuffer_);
-                    attach(GL_READ_FRAMEBUFFER, source, source_sub);
+                    // The EGL swap-chain is represented by texture id 0. It is
+                    // readable as the default framebuffer, but cannot be attached
+                    // to a user FBO like an ordinary GL texture. Blit directly from
+                    // framebuffer zero into the destination texture instead.
+                    glBindFramebuffer(GL_READ_FRAMEBUFFER,
+                                      source_is_swap_chain ? 0u : copy_read_framebuffer_);
+                    if (!source_is_swap_chain)
+                        attach(GL_READ_FRAMEBUFFER, source, source_sub);
                     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, copy_draw_framebuffer_);
                     attach(GL_DRAW_FRAMEBUFFER, destination, destination_sub);
                     const GLbitfield mask = depth_copy
