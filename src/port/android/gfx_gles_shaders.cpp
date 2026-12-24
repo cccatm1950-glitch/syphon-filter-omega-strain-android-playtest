@@ -394,6 +394,37 @@ GLuint create_shadow_receiver_program() {
 
 
 namespace {
+constexpr char particle_vertex_source[] = R"glsl(#version 300 es
+precision highp float;
+layout(location=0) in vec3 position;
+layout(location=1) in vec2 uv;
+layout(location=2) in vec4 colour;
+out highp vec2 vUv;
+out highp vec4 vColour;
+void main() {
+    gl_Position = vec4(position, 1.0);
+    vUv = uv;
+    vColour = colour;
+}
+)glsl";
+constexpr char particle_fragment_source[] = R"glsl(#version 300 es
+precision highp float;
+in highp vec2 vUv;
+in highp vec4 vColour;
+uniform sampler2D imageTexture;
+layout(location=0) out vec4 fragmentColor;
+void main() {
+    vec4 texel = texture(imageTexture, vUv);
+    if (texel.a * 255.0 * vColour.a < 2.0) discard;
+    fragmentColor = clamp(texel * vColour, 0.0, 1.0);
+}
+)glsl";
+}
+GLuint create_particle_sprite_program() {
+    return link_program(particle_vertex_source, particle_fragment_source, "particle-sprite");
+}
+
+namespace {
 constexpr char corona_vertex_source[] = R"glsl(#version 300 es
 precision highp float;
 layout(location=0) in vec4 position;
