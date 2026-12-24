@@ -247,6 +247,9 @@ public:
             case Program::particle_sprite:
                 programs_[index] = gles::create_particle_sprite_program();
                 break;
+            case Program::particle_copy:
+                programs_[index] = gles::create_particle_copy_program();
+                break;
             case Program::particle_clip:
                 programs_[index] = gles::create_particle_clip_program();
                 break;
@@ -453,7 +456,7 @@ public:
                     if (sampler >= 0) glUniform1i(sampler, 0);
                     const GLint multiplier = glGetUniformLocation(programs_[index], "omegaBlendMul");
                     if (multiplier >= 0) glUniform4f(multiplier, 1.0F, 1.0F, 1.0F, -1.0F);
-                } else if (c.program == Program::particle_sprite || c.program == Program::particle_clip) {
+                } else if (c.program == Program::particle_sprite || c.program == Program::particle_clip || c.program == Program::particle_copy) {
                     const GLint sampler = glGetUniformLocation(programs_[index], "imageTexture");
                     if (sampler >= 0) glUniform1i(sampler, 0);
                 } else if (c.program == Program::particle_haze) {
