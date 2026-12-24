@@ -125,8 +125,14 @@ public:
 
     std::shared_ptr<Texture> create_texture(const TextureDesc& desc, const Level* levels,
                                             const TextureLabels& labels) override {
-        if (desc.layers != 1 || desc.samples != 1 || desc.format == Format::bc1 || desc.format == Format::bc3)
-            throw std::runtime_error("Android GLES: this initial backend supports single-layer, uncompressed textures");
+        if (desc.layers != 1 || desc.samples != 1 || desc.format == Format::bc1 || desc.format == Format::bc3) {
+            throw std::runtime_error(
+                "Android GLES: unsupported texture descriptor (layers=" + std::to_string(desc.layers) +
+                ", samples=" + std::to_string(desc.samples) +
+                ", format=" + std::to_string(static_cast<unsigned>(desc.format)) +
+                ", size=" + std::to_string(desc.width) + "x" + std::to_string(desc.height) +
+                ", mips=" + std::to_string(desc.mips) + ")");
+        }
         auto out = std::make_shared<GlesTexture>(desc);
         glGenTextures(1, &out->id);
         glBindTexture(GL_TEXTURE_2D, out->id);
