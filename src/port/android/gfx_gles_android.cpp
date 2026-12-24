@@ -250,6 +250,9 @@ public:
             case Program::particle_clip:
                 programs_[index] = gles::create_particle_clip_program();
                 break;
+            case Program::particle_haze:
+                programs_[index] = gles::create_particle_haze_program();
+                break;
             case Program::corona_probe:
                 programs_[index] = gles::create_corona_probe_program();
                 break;
@@ -279,16 +282,12 @@ public:
         for (const Command& c : list.commands()) {
             switch (c.op) {
             case Command::Op::set_targets: {
-                // The initial Android backend supports one colour attachment plus an
-                // optional depth/stencil attachment. GLES requires these attachments
-                // to be bound to the same framebuffer for depth-tested rendering.
-                if (c.count > 1)
-                    throw std::runtime_error("Android GLES: multiple colour targets are not implemented");
-
-                const GlesTexture* colour = (c.count && c.objects[0])
-                    ? &texture(c.objects[0]) : nullptr;
-                const GlesTexture* depth = c.objects[2]
-                    ? &texture(c.objects[2]) : nullptr;
+                // GLES supports the two simultaneous colour outputs used by heat haze.
+                if (c.count > 2)
+                    throw std::runtime_error("Android GLES: more than two colour targets are not supported");
+                const GlesTexture* colour = (c.count && c.objects[0]) ? &texture(c.objects[0]) : nullptr;
+                const GlesTexture* colour1 = (c.count > 1 && c.objects[1]) ? &texture(c.objects[1]) : nullptr;
+                const GlesTexture* depth = c.objects[2] ? &texture(c.objects[2]) : nullptr;
 
                 // A null texture or the swap-chain texture denotes EGL framebuffer zero.
                 if ((!colour || !colour->id) && !depth) {
@@ -306,24 +305,28 @@ public:
                     glGenFramebuffers(1, &target_framebuffer_);
                 glBindFramebuffer(GL_FRAMEBUFFER, target_framebuffer_);
 
+                const GlesTexture* colours[2]{colour, colour1};
+                GLenum draw_buffers[2]{GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
+                for (unsigned i = 0; i < 2; ++i) {
+                    const GLenum attachment = GL_COLOR_ATTACHMENT0 + i;
+                    if (colours[i]) {
+                        if (colours[i]->target() == GL_TEXTURE_2D_ARRAY)
+                            glFramebufferTextureLayer(GL_FRAMEBUFFER, attachment, colours[i]->id, 0,
+                                                      static_cast<GLint>(c.layers[i]));
+                        else
+                            glFramebufferTexture2D(GL_FRAMEBUFFER, attachment, GL_TEXTURE_2D, colours[i]->id, 0);
+                    } else {
+                        glFramebufferTexture2D(GL_FRAMEBUFFER, attachment, GL_TEXTURE_2D, 0, 0);
+                    }
+                }
                 if (colour) {
-                    if (colour->target() == GL_TEXTURE_2D_ARRAY)
-                        glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, colour->id, 0,
-                                                  static_cast<GLint>(c.layers[0]));
-                    else
-                        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
-                                               GL_TEXTURE_2D, colour->id, 0);
-                    const GLenum draw_buffer = GL_COLOR_ATTACHMENT0;
-                    glDrawBuffers(1, &draw_buffer);
+                    glDrawBuffers(c.count > 1 ? 2 : 1, draw_buffers);
                     glReadBuffer(GL_COLOR_ATTACHMENT0);
                 } else {
-                    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
-                                           GL_TEXTURE_2D, 0, 0);
                     const GLenum no_colour_buffer = GL_NONE;
                     glDrawBuffers(1, &no_colour_buffer);
                     glReadBuffer(GL_NONE);
                 }
-
                 glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT,
                                        GL_TEXTURE_2D, depth ? depth->id : 0, 0);
                 if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
@@ -453,6 +456,13 @@ public:
                 } else if (c.program == Program::particle_sprite || c.program == Program::particle_clip) {
                     const GLint sampler = glGetUniformLocation(programs_[index], "imageTexture");
                     if (sampler >= 0) glUniform1i(sampler, 0);
+                } else if (c.program == Program::particle_haze) {
+                    const GLint image_sampler = glGetUniformLocation(programs_[index], "imageTexture");
+                    const GLint fx_sampler = glGetUniformLocation(programs_[index], "screenFxTexture");
+                    const GLint copy_sampler = glGetUniformLocation(programs_[index], "frameCopyTexture");
+                    if (image_sampler >= 0) glUniform1i(image_sampler, 0);
+                    if (fx_sampler >= 0) glUniform1i(fx_sampler, 1);
+                    if (copy_sampler >= 0) glUniform1i(copy_sampler, 2);
                 } else if (c.program == Program::corona_reduce) {
                     const GLint sampler = glGetUniformLocation(programs_[index], "imageTexture");
                     if (sampler >= 0) glUniform1i(sampler, 0);
@@ -481,6 +491,13 @@ public:
                     glEnableVertexAttribArray(2); glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, c.a, reinterpret_cast<void*>(static_cast<std::uintptr_t>(c.b + 6 * sizeof(float))));
                     glEnableVertexAttribArray(3); glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, c.a, reinterpret_cast<void*>(static_cast<std::uintptr_t>(c.b + 8 * sizeof(float))));
                     glEnableVertexAttribArray(4); glVertexAttribPointer(4, 3, GL_FLOAT, GL_FALSE, c.a, reinterpret_cast<void*>(static_cast<std::uintptr_t>(c.b + 12 * sizeof(float))));
+                } else if (current_program_ == Program::particle_haze) {
+                    // HazeVertex (44 bytes): position xyz, UV, screen UV, colour.
+                    glEnableVertexAttribArray(0); glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, c.a, reinterpret_cast<void*>(static_cast<std::uintptr_t>(c.b)));
+                    glEnableVertexAttribArray(1); glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, c.a, reinterpret_cast<void*>(static_cast<std::uintptr_t>(c.b + sizeof(float) * 3)));
+                    glEnableVertexAttribArray(2); glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, c.a, reinterpret_cast<void*>(static_cast<std::uintptr_t>(c.b + sizeof(float) * 5)));
+                    glEnableVertexAttribArray(3); glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, c.a, reinterpret_cast<void*>(static_cast<std::uintptr_t>(c.b + sizeof(float) * 7)));
+                    glDisableVertexAttribArray(4);
                 } else if (current_program_ == Program::particle_clip) {
                     // ClipVertex (40 bytes): position xyzw, UV, colour.
                     glEnableVertexAttribArray(0); glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, c.a, reinterpret_cast<void*>(static_cast<std::uintptr_t>(c.b)));
