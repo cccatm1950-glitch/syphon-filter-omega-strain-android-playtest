@@ -54,6 +54,7 @@ public:
     }
     GLuint id = 0;
     GLuint framebuffer = 0;
+    GLenum target() const { return desc().layers > 1 ? GL_TEXTURE_2D_ARRAY : GL_TEXTURE_2D; }
 };
 
 class GlesBlend final : public BlendState { public: BlendDesc desc; };
@@ -125,7 +126,7 @@ public:
 
     std::shared_ptr<Texture> create_texture(const TextureDesc& desc, const Level* levels,
                                             const TextureLabels& labels) override {
-        if (desc.layers != 1 || desc.samples != 1 || desc.format == Format::bc1 || desc.format == Format::bc3) {
+        if (desc.samples != 1 || desc.format == Format::bc1 || desc.format == Format::bc3) {
             throw std::runtime_error(
                 "Android GLES: unsupported texture descriptor (layers=" + std::to_string(desc.layers) +
                 ", samples=" + std::to_string(desc.samples) +
@@ -135,7 +136,8 @@ public:
         }
         auto out = std::make_shared<GlesTexture>(desc);
         glGenTextures(1, &out->id);
-        glBindTexture(GL_TEXTURE_2D, out->id);
+        const GLenum target = out->target();
+        glBindTexture(target, out->id);
         GLenum internal = GL_RGBA8, format = GL_RGBA, type = GL_UNSIGNED_BYTE;
         switch (desc.format) {
         case Format::rgba8: internal = GL_RGBA8; format = GL_RGBA; break;
@@ -145,15 +147,24 @@ public:
         case Format::d24s8: internal = GL_DEPTH24_STENCIL8; format = GL_DEPTH_STENCIL; type = GL_UNSIGNED_INT_24_8; break;
         default: throw std::runtime_error("Android GLES: unsupported texture format");
         }
-        glTexStorage2D(GL_TEXTURE_2D, static_cast<GLsizei>(std::max(1u, desc.mips)), internal,
-                       static_cast<GLsizei>(desc.width), static_cast<GLsizei>(desc.height));
+        if (target == GL_TEXTURE_2D_ARRAY)
+            glTexStorage3D(target, static_cast<GLsizei>(std::max(1u, desc.mips)), internal,
+                           static_cast<GLsizei>(desc.width), static_cast<GLsizei>(desc.height),
+                           static_cast<GLsizei>(desc.layers));
+        else
+            glTexStorage2D(target, static_cast<GLsizei>(std::max(1u, desc.mips)), internal,
+                           static_cast<GLsizei>(desc.width), static_cast<GLsizei>(desc.height));
         if (levels && levels[0].data) {
             glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, static_cast<GLsizei>(desc.width),
-                            static_cast<GLsizei>(desc.height), format, type, levels[0].data);
+            if (target == GL_TEXTURE_2D_ARRAY)
+                glTexSubImage3D(target, 0, 0, 0, 0, static_cast<GLsizei>(desc.width),
+                                static_cast<GLsizei>(desc.height), 1, format, type, levels[0].data);
+            else
+                glTexSubImage2D(target, 0, 0, 0, static_cast<GLsizei>(desc.width),
+                                static_cast<GLsizei>(desc.height), format, type, levels[0].data);
         }
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, static_cast<GLint>(desc.mips - 1));
+        glTexParameteri(target, GL_TEXTURE_BASE_LEVEL, 0);
+        glTexParameteri(target, GL_TEXTURE_MAX_LEVEL, static_cast<GLint>(desc.mips - 1));
         // Depth textures can be clear targets without also carrying bind_target.
         // Give them a depth-only framebuffer so clear_depth can operate on them.
         if (desc.bind & (bind_target | bind_depth)) {
@@ -166,7 +177,10 @@ public:
                 glDrawBuffers(1, &no_colour_buffer);
                 glReadBuffer(GL_NONE);
             } else {
-                glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, out->id, 0);
+                if (target == GL_TEXTURE_2D_ARRAY)
+                    glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, out->id, 0, 0);
+                else
+                    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, out->id, 0);
             }
             if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
                 throw std::runtime_error(std::string("Android GLES: incomplete framebuffer: ") +
@@ -272,8 +286,12 @@ public:
                 glBindFramebuffer(GL_FRAMEBUFFER, target_framebuffer_);
 
                 if (colour) {
-                    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
-                                           GL_TEXTURE_2D, colour->id, 0);
+                    if (colour->target() == GL_TEXTURE_2D_ARRAY)
+                        glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, colour->id, 0,
+                                                  static_cast<GLint>(c.layers[0]));
+                    else
+                        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                                               GL_TEXTURE_2D, colour->id, 0);
                     const GLenum draw_buffer = GL_COLOR_ATTACHMENT0;
                     glDrawBuffers(1, &draw_buffer);
                     glReadBuffer(GL_COLOR_ATTACHMENT0);
@@ -297,6 +315,18 @@ public:
                 break;
             case Command::Op::clear_target:
                 if (c.objects[0]) {
+                    const auto& target = texture(c.objects[0]);
+                    if (target.target() == GL_TEXTURE_2D_ARRAY) {
+                        if (!target_framebuffer_) glGenFramebuffers(1, &target_framebuffer_);
+                        glBindFramebuffer(GL_FRAMEBUFFER, target_framebuffer_);
+                        glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, target.id, 0,
+                                                  static_cast<GLint>(c.layers[0]));
+                        const GLenum draw_buffer = GL_COLOR_ATTACHMENT0;
+                        glDrawBuffers(1, &draw_buffer);
+                        glReadBuffer(GL_COLOR_ATTACHMENT0);
+                        if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+                            throw std::runtime_error("Android GLES: incomplete texture-array clear framebuffer");
+                    }
                     glClearColor(c.values[0], c.values[1], c.values[2], c.values[3]);
                     glClear(GL_COLOR_BUFFER_BIT);
                 }
@@ -446,7 +476,8 @@ public:
             case Command::Op::set_textures:
                 for (unsigned i = 0; i < c.count; ++i) {
                     glActiveTexture(GL_TEXTURE0 + c.slot + i);
-                    glBindTexture(GL_TEXTURE_2D, c.objects[i] ? texture(c.objects[i]).id : 0);
+                    const auto* bound = c.objects[i] ? &texture(c.objects[i]) : nullptr;
+                    glBindTexture(bound ? bound->target() : GL_TEXTURE_2D, bound ? bound->id : 0);
                 }
                 break;
             case Command::Op::update_buffer: {
@@ -460,11 +491,17 @@ public:
             case Command::Op::update_texture: {
                 const auto& t = texture(c.objects[0]);
                 const auto* box = reinterpret_cast<const Box*>(list.arena(c.d));
-                glBindTexture(GL_TEXTURE_2D, t.id);
+                glBindTexture(t.target(), t.id);
                 glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-                glTexSubImage2D(GL_TEXTURE_2D, 0, box->left, box->top, box->right - box->left,
-                                box->bottom - box->top, t.desc().format == Format::r8 ? GL_RED : GL_RGBA,
-                                GL_UNSIGNED_BYTE, list.arena(c.a));
+                if (t.target() == GL_TEXTURE_2D_ARRAY)
+                    glTexSubImage3D(t.target(), 0, box->left, box->top, box->front,
+                                    box->right - box->left, box->bottom - box->top, 1,
+                                    t.desc().format == Format::r8 ? GL_RED : GL_RGBA,
+                                    GL_UNSIGNED_BYTE, list.arena(c.a));
+                else
+                    glTexSubImage2D(GL_TEXTURE_2D, 0, box->left, box->top, box->right - box->left,
+                                    box->bottom - box->top, t.desc().format == Format::r8 ? GL_RED : GL_RGBA,
+                                    GL_UNSIGNED_BYTE, list.arena(c.a));
                 break;
             }
             case Command::Op::draw: glDrawArrays(GL_TRIANGLES, c.b, c.a); break;
