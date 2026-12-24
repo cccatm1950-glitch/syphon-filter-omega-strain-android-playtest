@@ -2,7 +2,7 @@ name: Build Android Native Core
 
 on:
   push:
-    branches: [ main, master, fix/android-win32-shim-redefinitions, fix/android-gles-depth-clear ]
+    branches: [ main, master ]
   pull_request:
   workflow_dispatch:
 
