@@ -247,6 +247,9 @@ public:
             case Program::particle_sprite:
                 programs_[index] = gles::create_particle_sprite_program();
                 break;
+            case Program::particle_clip:
+                programs_[index] = gles::create_particle_clip_program();
+                break;
             case Program::corona_probe:
                 programs_[index] = gles::create_corona_probe_program();
                 break;
@@ -447,7 +450,7 @@ public:
                     if (sampler >= 0) glUniform1i(sampler, 0);
                     const GLint multiplier = glGetUniformLocation(programs_[index], "omegaBlendMul");
                     if (multiplier >= 0) glUniform4f(multiplier, 1.0F, 1.0F, 1.0F, -1.0F);
-                } else if (c.program == Program::particle_sprite) {
+                } else if (c.program == Program::particle_sprite || c.program == Program::particle_clip) {
                     const GLint sampler = glGetUniformLocation(programs_[index], "imageTexture");
                     if (sampler >= 0) glUniform1i(sampler, 0);
                 } else if (c.program == Program::corona_reduce) {
@@ -478,6 +481,12 @@ public:
                     glEnableVertexAttribArray(2); glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, c.a, reinterpret_cast<void*>(static_cast<std::uintptr_t>(c.b + 6 * sizeof(float))));
                     glEnableVertexAttribArray(3); glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, c.a, reinterpret_cast<void*>(static_cast<std::uintptr_t>(c.b + 8 * sizeof(float))));
                     glEnableVertexAttribArray(4); glVertexAttribPointer(4, 3, GL_FLOAT, GL_FALSE, c.a, reinterpret_cast<void*>(static_cast<std::uintptr_t>(c.b + 12 * sizeof(float))));
+                } else if (current_program_ == Program::particle_clip) {
+                    // ClipVertex (40 bytes): position xyzw, UV, colour.
+                    glEnableVertexAttribArray(0); glVertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, c.a, reinterpret_cast<void*>(static_cast<std::uintptr_t>(c.b)));
+                    glEnableVertexAttribArray(1); glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, c.a, reinterpret_cast<void*>(static_cast<std::uintptr_t>(c.b + sizeof(float) * 4)));
+                    glEnableVertexAttribArray(2); glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, c.a, reinterpret_cast<void*>(static_cast<std::uintptr_t>(c.b + sizeof(float) * 6)));
+                    glDisableVertexAttribArray(3); glDisableVertexAttribArray(4);
                 } else if (current_program_ == Program::particle_sprite || current_program_ == Program::particle_copy) {
                     // ParticleVertex (36 bytes): position xyz, UV, colour.
                     glEnableVertexAttribArray(0); glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, c.a, reinterpret_cast<void*>(static_cast<std::uintptr_t>(c.b)));
