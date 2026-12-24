@@ -5186,8 +5186,20 @@ std::optional<std::uint32_t> mods_texture_cap_flag;   // --mods-texture-cap <MB>
             // TIM0 events keep waking the DME thread on a background pump (LanNetCore::start_load_pump).
             bind_network_level();
             // Checkpoint 126c: 001350e0's loading screen (00166430) runs on its thread while the level loads.
-            LoadingHostOptions loading_options;loading_options.hidden=frontend_hidden;
-            loading_options.capture_dir=frontend_capture;loading_options.host=host_window.get();
+            LoadingHostOptions loading_options;
+#ifdef OMEGA_ANDROID
+            // EGL contexts are thread-affine. The loading screen runs on its own
+            // host thread, while Android's gameplay EGL context belongs to the
+            // activity thread. Until an explicit EGL context-transfer path exists,
+            // keep the Android loading screen off the window to avoid stealing the
+            // activity's current context during the front-end -> mission handoff.
+            loading_options.hidden=true;
+            loading_options.host=nullptr;
+#else
+            loading_options.hidden=frontend_hidden;
+            loading_options.host=host_window.get();
+#endif
+            loading_options.capture_dir=frontend_capture;
             loading_options.test_device_lost_sweep=loading_sweep_frame;loading_options.capture_frame=loading_capture_frame;
             loading_host=std::make_unique<LoadingScreenHost>(build_loading_screen(disc,mission),mission,loading_options);
         }
@@ -5232,8 +5244,17 @@ std::optional<std::uint32_t> mods_texture_cap_flag;   // --mods-texture-cap <MB>
                 if(fs::exists(output))throw std::runtime_error("The next level's output folder "+output.string()+" must be new");
             }
             host_window->log_handoff("front end hand-off to "+mission+" (loading screen)");
-            LoadingHostOptions loading_options;loading_options.hidden=frontend_hidden;
-            loading_options.capture_dir=frontend_capture;loading_options.host=frontend_hidden?nullptr:host_window.get();
+            LoadingHostOptions loading_options;
+#ifdef OMEGA_ANDROID
+            // The loading-screen host is a separate thread; Android GLES remains
+            // bound to the activity thread until explicit context transfer is added.
+            loading_options.hidden=true;
+            loading_options.host=nullptr;
+#else
+            loading_options.hidden=frontend_hidden;
+            loading_options.host=frontend_hidden?nullptr:host_window.get();
+#endif
+            loading_options.capture_dir=frontend_capture;
             loading_options.test_device_lost_sweep=loading_sweep_frame;loading_options.capture_frame=loading_capture_frame;
             loading_host=std::make_unique<LoadingScreenHost>(build_loading_screen(disc,mission),mission,loading_options);
             ++level_pass;
