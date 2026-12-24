@@ -4,6 +4,8 @@
 #include <optional>
 
 namespace omega {
+class HostWindow;
+void set_android_active_host(HostWindow* host);
 void set_android_key_state(int virtual_key, bool down);
 void clear_android_key_state();
 KeyboardState android_keyboard_state();
