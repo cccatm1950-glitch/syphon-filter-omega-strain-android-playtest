@@ -203,8 +203,10 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <windowsx.h>
+#elif defined(OMEGA_ANDROID)
+#include "../android/android_win32.hpp"
 #elif defined(OMEGA_PS5)
-#include "win32_ps5.hpp"    // port-only (132ps5c): the PS5's fixed screen as the window
+#include "win32_ps5.hpp"    // PS5 Win32 compatibility shim
 #else
 #include "win32_vita.hpp"   // port-only (132vt2): the PS Vita's fixed screen as the window
 #include "vita_file.hpp"    // port-only (132vl1): the load's card read counters and test switches

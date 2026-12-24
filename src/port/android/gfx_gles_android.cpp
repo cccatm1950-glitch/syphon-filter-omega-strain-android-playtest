@@ -1,8 +1,420 @@
 #include "gfx_device.hpp"
+#include "gfx_gles_shaders.hpp"
+#include "egl_context_android.hpp"
+
+#include <GLES3/gl3.h>
+
+#include <algorithm>
+#include <array>
+#include <cstring>
 #include <memory>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace omega::gfx {
-std::shared_ptr<Device> create_offscreen_device(const char*, bool) {
-    return nullptr;
+namespace {
+
+void check_gl(const char* operation) {
+    const GLenum error = glGetError();
+    if (error != GL_NO_ERROR)
+        throw std::runtime_error(std::string("Android GLES: ") + operation + " failed (GL error " +
+                                 std::to_string(error) + ")");
 }
+
+class GlesBuffer final : public Buffer {
+public:
+    explicit GlesBuffer(const BufferDesc& desc) { desc_ = desc; glGenBuffers(1, &id); }
+    ~GlesBuffer() override { if (id) glDeleteBuffers(1, &id); }
+    GLuint id = 0;
+};
+
+class GlesTexture final : public Texture {
+public:
+    explicit GlesTexture(const TextureDesc& desc) { desc_ = desc; }
+    ~GlesTexture() override {
+        if (framebuffer) glDeleteFramebuffers(1, &framebuffer);
+        if (id) glDeleteTextures(1, &id);
+    }
+    GLuint id = 0;
+    GLuint framebuffer = 0;
+};
+
+class GlesBlend final : public BlendState { public: BlendDesc desc; };
+class GlesDepth final : public DepthState { public: DepthDesc desc; };
+class GlesRaster final : public RasterState { public: RasterDesc desc; };
+class GlesSampler final : public SamplerState {
+public:
+    explicit GlesSampler(const SamplerDesc& value) : desc(value) { glGenSamplers(1, &id); }
+    ~GlesSampler() override { if (id) glDeleteSamplers(1, &id); }
+    SamplerDesc desc;
+    GLuint id = 0;
+};
+
+const GlesTexture& texture(const void* p) {
+    if (!p) throw std::runtime_error("Android GLES: null texture");
+    return *static_cast<const GlesTexture*>(static_cast<const Texture*>(p));
+}
+const GlesBuffer& buffer(const void* p) {
+    if (!p) throw std::runtime_error("Android GLES: null buffer");
+    return *static_cast<const GlesBuffer*>(static_cast<const Buffer*>(p));
+}
+
+GLenum blend_factor(BlendFactor f) {
+    switch (f) {
+    case BlendFactor::zero: return GL_ZERO;
+    case BlendFactor::one: return GL_ONE;
+    case BlendFactor::src_alpha: return GL_SRC_ALPHA;
+    case BlendFactor::inv_src_alpha: return GL_ONE_MINUS_SRC_ALPHA;
+    case BlendFactor::factor: return GL_CONSTANT_COLOR;
+    case BlendFactor::inv_factor: return GL_ONE_MINUS_CONSTANT_COLOR;
+    }
+    return GL_ONE;
+}
+GLenum blend_op(BlendOp op) { return op == BlendOp::rev_subtract ? GL_FUNC_REVERSE_SUBTRACT : GL_FUNC_ADD; }
+GLenum compare_func(Compare c) {
+    switch (c) {
+    case Compare::never: return GL_NEVER;
+    case Compare::less: return GL_LESS;
+    case Compare::less_equal: return GL_LEQUAL;
+    case Compare::always: return GL_ALWAYS;
+    }
+    return GL_LEQUAL;
+}
+
+class GlesDevice final : public Device {
+public:
+    explicit GlesDevice(std::string label) : name_(std::move(label)) {
+        if (!glGetString(GL_VERSION))
+            throw std::runtime_error("Android GLES: a current EGL context is required");
+    }
+    ~GlesDevice() override {
+        programs_.fill(0);
+        if (vao_) glDeleteVertexArrays(1, &vao_);
+    }
+    const std::string& name() const override { return name_; }
+    Capabilities capabilities() const override { return {}; }
+
+    std::shared_ptr<Buffer> create_buffer(const BufferDesc& desc, const void* initial, const char* label) override {
+        auto out = std::make_shared<GlesBuffer>(desc);
+        glBindBuffer(GL_ARRAY_BUFFER, out->id);
+        const GLenum usage = desc.usage == Usage::dynamic ? GL_DYNAMIC_DRAW :
+                             desc.usage == Usage::immutable ? GL_STATIC_DRAW : GL_DYNAMIC_DRAW;
+        glBufferData(GL_ARRAY_BUFFER,
+                     static_cast<GLsizeiptr>(desc.bytes), initial, usage);
+        check_gl(label ? label : "create buffer");
+        return out;
+    }
+
+    std::shared_ptr<Texture> create_texture(const TextureDesc& desc, const Level* levels,
+                                            const TextureLabels& labels) override {
+        if (desc.layers != 1 || desc.samples != 1 || desc.format == Format::bc1 || desc.format == Format::bc3)
+            throw std::runtime_error("Android GLES: this initial backend supports single-layer, uncompressed textures");
+        auto out = std::make_shared<GlesTexture>(desc);
+        glGenTextures(1, &out->id);
+        glBindTexture(GL_TEXTURE_2D, out->id);
+        GLenum internal = GL_RGBA8, format = GL_RGBA, type = GL_UNSIGNED_BYTE;
+        switch (desc.format) {
+        case Format::rgba8: internal = GL_RGBA8; format = GL_RGBA; break;
+        case Format::bgra8: internal = GL_RGBA8; format = GL_RGBA; break;
+        case Format::r8: internal = GL_R8; format = GL_RED; break;
+        case Format::r32f: internal = GL_R32F; format = GL_RED; type = GL_FLOAT; break;
+        case Format::d24s8: internal = GL_DEPTH24_STENCIL8; format = GL_DEPTH_STENCIL; type = GL_UNSIGNED_INT_24_8; break;
+        default: throw std::runtime_error("Android GLES: unsupported texture format");
+        }
+        glTexStorage2D(GL_TEXTURE_2D, static_cast<GLsizei>(std::max(1u, desc.mips)), internal,
+                       static_cast<GLsizei>(desc.width), static_cast<GLsizei>(desc.height));
+        if (levels && levels[0].data) {
+            glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+            glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, static_cast<GLsizei>(desc.width),
+                            static_cast<GLsizei>(desc.height), format, type, levels[0].data);
+        }
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, static_cast<GLint>(desc.mips - 1));
+        if (desc.bind & bind_target) {
+            glGenFramebuffers(1, &out->framebuffer);
+            glBindFramebuffer(GL_FRAMEBUFFER, out->framebuffer);
+            if (desc.bind & bind_depth)
+                glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D, out->id, 0);
+            else
+                glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, out->id, 0);
+            if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+                throw std::runtime_error(std::string("Android GLES: incomplete framebuffer: ") +
+                                         (labels.target ? labels.target : "unnamed target"));
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        }
+        check_gl(labels.texture ? labels.texture : "create texture");
+        return out;
+    }
+
+    std::shared_ptr<BlendState> create_blend(const BlendDesc& desc, const char*) override {
+        auto out = std::make_shared<GlesBlend>(); out->desc = desc; return out;
+    }
+    std::shared_ptr<DepthState> create_depth(const DepthDesc& desc, const char*) override {
+        auto out = std::make_shared<GlesDepth>(); out->desc = desc; return out;
+    }
+    std::shared_ptr<RasterState> create_raster(const RasterDesc& desc, const char*) override {
+        auto out = std::make_shared<GlesRaster>(); out->desc = desc; return out;
+    }
+    std::shared_ptr<SamplerState> create_sampler(const SamplerDesc& desc, const char* label) override {
+        auto out = std::make_shared<GlesSampler>(desc);
+        const bool mipmapped = desc.max_lod > 0.0F;
+        GLint min_filter = GL_LINEAR;
+        GLint mag_filter = GL_LINEAR;
+        if (desc.filter == Filter::point) {
+            min_filter = mipmapped ? GL_NEAREST_MIPMAP_NEAREST : GL_NEAREST;
+            mag_filter = GL_NEAREST;
+        } else if (desc.filter == Filter::min_point_mag_linear) {
+            min_filter = mipmapped ? GL_NEAREST_MIPMAP_LINEAR : GL_NEAREST;
+            mag_filter = GL_LINEAR;
+        } else {
+            min_filter = mipmapped ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR;
+            mag_filter = GL_LINEAR;
+        }
+        glSamplerParameteri(out->id, GL_TEXTURE_MIN_FILTER, min_filter);
+        glSamplerParameteri(out->id, GL_TEXTURE_MAG_FILTER, mag_filter);
+        const GLint address = desc.address == Address::wrap ? GL_REPEAT : GL_CLAMP_TO_EDGE;
+        glSamplerParameteri(out->id, GL_TEXTURE_WRAP_S, address);
+        glSamplerParameteri(out->id, GL_TEXTURE_WRAP_T, address);
+        glSamplerParameterf(out->id, GL_TEXTURE_MIN_LOD, 0.0F);
+        glSamplerParameterf(out->id, GL_TEXTURE_MAX_LOD, desc.max_lod);
+        glSamplerParameteri(out->id, GL_TEXTURE_COMPARE_MODE, GL_NONE);
+        check_gl(label ? label : "create sampler");
+        return out;
+    }
+
+    void prepare(Program program) override {
+        const auto index = static_cast<std::size_t>(program);
+        if (index >= programs_.size()) throw std::runtime_error("Android GLES: invalid program");
+        if (program != Program::gui)
+            throw std::runtime_error("Android GLES: requested shader program is not implemented yet");
+        if (!programs_[index]) programs_[index] = gles::create_gui_program();
+        check_gl("prepare GUI program");
+    }
+
+    void submit(CommandList& list) override {
+        for (const Command& c : list.commands()) {
+            switch (c.op) {
+            case Command::Op::set_targets: {
+                if (c.count > 1 || c.objects[2])
+                    throw std::runtime_error("Android GLES: multiple colour targets and depth attachments are not implemented");
+                if (!c.count || !c.objects[0]) glBindFramebuffer(GL_FRAMEBUFFER, 0);
+                else glBindFramebuffer(GL_FRAMEBUFFER, texture(c.objects[0]).framebuffer);
+                break;
+            }
+            case Command::Op::set_viewport:
+                glViewport(static_cast<GLint>(c.values[0]), static_cast<GLint>(c.values[1]),
+                           static_cast<GLsizei>(c.values[2]), static_cast<GLsizei>(c.values[3]));
+                break;
+            case Command::Op::clear_target:
+                if (c.objects[0]) {
+                    glClearColor(c.values[0], c.values[1], c.values[2], c.values[3]);
+                    glClear(GL_COLOR_BUFFER_BIT);
+                }
+                break;
+            case Command::Op::clear_depth:
+                throw std::runtime_error("Android GLES: depth clear is not implemented yet");
+            case Command::Op::clear_rects: {
+                const auto* rects = reinterpret_cast<const Rect*>(list.arena(c.c));
+                // gfx::Rect coordinates use a top-left origin; GLES scissor coordinates
+                // use a bottom-left origin. Convert against the active viewport so letterbox
+                // bars and clipped render targets are cleared on the intended rows.
+                GLint viewport[4]{};
+                glGetIntegerv(GL_VIEWPORT, viewport);
+                glEnable(GL_SCISSOR_TEST);
+                glClearColor(c.values[0], c.values[1], c.values[2], c.values[3]);
+                for (unsigned i = 0; i < c.count; ++i) {
+                    const GLint left = rects[i].left;
+                    const GLint bottom = viewport[1] + viewport[3] - rects[i].bottom;
+                    glScissor(left, bottom, rects[i].right - rects[i].left,
+                              rects[i].bottom - rects[i].top);
+                    glClear(GL_COLOR_BUFFER_BIT);
+                }
+                glDisable(GL_SCISSOR_TEST);
+                break;
+            }
+            case Command::Op::set_raster:
+                if (c.objects[0] && static_cast<const GlesRaster*>(static_cast<const RasterState*>(c.objects[0]))->desc.wireframe)
+                    throw std::runtime_error("Android GLES: wireframe rasterization is not supported");
+                glDisable(GL_CULL_FACE);
+                break;
+            case Command::Op::set_depth: {
+                const auto* s = c.objects[0] ? static_cast<const GlesDepth*>(static_cast<const DepthState*>(c.objects[0])) : nullptr;
+                if (s && s->desc.test) { glEnable(GL_DEPTH_TEST); glDepthFunc(compare_func(s->desc.compare)); glDepthMask(s->desc.write ? GL_TRUE : GL_FALSE); }
+                else { glDisable(GL_DEPTH_TEST); glDepthMask(GL_FALSE); }
+                break;
+            }
+            case Command::Op::set_blend: {
+                const auto* s = c.objects[0] ? static_cast<const GlesBlend*>(static_cast<const BlendState*>(c.objects[0])) : nullptr;
+                if (!s || !s->desc.targets[0].enable) glDisable(GL_BLEND);
+                else {
+                    const auto& b = s->desc.targets[0];
+                    glEnable(GL_BLEND);
+                    glBlendEquationSeparate(blend_op(b.op), blend_op(b.op_alpha));
+                    glBlendFuncSeparate(blend_factor(b.src), blend_factor(b.dst),
+                                        blend_factor(b.src_alpha), blend_factor(b.dst_alpha));
+                    if (c.flags & 1) glBlendColor(c.values[0], c.values[1], c.values[2], c.values[3]);
+                }
+                break;
+            }
+            case Command::Op::set_program: {
+                const auto index = static_cast<std::size_t>(c.program);
+                if (index >= programs_.size() || !programs_[index])
+                    throw std::runtime_error("Android GLES: program used before prepare()");
+                glUseProgram(programs_[index]);
+                if (c.program == Program::gui) {
+                    const GLint sampler = glGetUniformLocation(programs_[index], "imageTexture");
+                    if (sampler >= 0) glUniform1i(sampler, 0);
+                    if (!vao_) glGenVertexArrays(1, &vao_);
+                    glBindVertexArray(vao_);
+                }
+                break;
+            }
+            case Command::Op::set_vertex_buffer: {
+                const GLuint id = buffer(c.objects[0]).id;
+                glBindBuffer(GL_ARRAY_BUFFER, id);
+                glEnableVertexAttribArray(0); glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, c.a, reinterpret_cast<void*>(static_cast<std::uintptr_t>(c.b)));
+                glEnableVertexAttribArray(1); glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, c.a, reinterpret_cast<void*>(static_cast<std::uintptr_t>(c.b + sizeof(float) * 2)));
+                glEnableVertexAttribArray(2); glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, c.a, reinterpret_cast<void*>(static_cast<std::uintptr_t>(c.b + sizeof(float) * 4)));
+                glEnableVertexAttribArray(3); glVertexAttribPointer(3, 2, GL_FLOAT, GL_FALSE, c.a, reinterpret_cast<void*>(static_cast<std::uintptr_t>(c.b + sizeof(float) * 8)));
+                break;
+            }
+            case Command::Op::set_index_buffer:
+                glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, buffer(c.objects[0]).id);
+                break;
+            case Command::Op::set_constants:
+                break;
+            case Command::Op::set_sampler: {
+                const auto* sampler = c.objects[0]
+                    ? static_cast<const GlesSampler*>(static_cast<const SamplerState*>(c.objects[0]))
+                    : nullptr;
+                glBindSampler(c.slot, sampler ? sampler->id : 0);
+                break;
+            }
+            case Command::Op::set_textures:
+                for (unsigned i = 0; i < c.count; ++i) {
+                    glActiveTexture(GL_TEXTURE0 + c.slot + i);
+                    glBindTexture(GL_TEXTURE_2D, c.objects[i] ? texture(c.objects[i]).id : 0);
+                }
+                break;
+            case Command::Op::update_buffer: {
+                const auto& b = buffer(c.objects[0]);
+                const GLenum target = (b.desc().bind & bind_indices) ? GL_ELEMENT_ARRAY_BUFFER : GL_ARRAY_BUFFER;
+                glBindBuffer(target, b.id);
+                glBufferSubData(target, c.c, c.b, list.arena(c.a));
+                break;
+            }
+            case Command::Op::update_texture: {
+                const auto& t = texture(c.objects[0]);
+                const auto* box = reinterpret_cast<const Box*>(list.arena(c.d));
+                glBindTexture(GL_TEXTURE_2D, t.id);
+                glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+                glTexSubImage2D(GL_TEXTURE_2D, 0, box->left, box->top, box->right - box->left,
+                                box->bottom - box->top, t.desc().format == Format::r8 ? GL_RED : GL_RGBA,
+                                GL_UNSIGNED_BYTE, list.arena(c.a));
+                break;
+            }
+            case Command::Op::draw: glDrawArrays(GL_TRIANGLES, c.b, c.a); break;
+            case Command::Op::draw_indexed: glDrawElements(GL_TRIANGLES, c.a, GL_UNSIGNED_INT,
+                                                            reinterpret_cast<const void*>(static_cast<std::uintptr_t>(c.b) * sizeof(std::uint32_t))); break;
+            case Command::Op::copy:
+            case Command::Op::copy_region:
+                throw std::runtime_error("Android GLES: texture copy is not implemented yet");
+            case Command::Op::flush: glFlush(); break;
+            case Command::Op::reset_state:
+                glBindVertexArray(0); glUseProgram(0); glBindFramebuffer(GL_FRAMEBUFFER, 0);
+                glDisable(GL_BLEND); glDisable(GL_DEPTH_TEST); glDisable(GL_SCISSOR_TEST);
+                break;
+            }
+            check_gl("submit command list");
+        }
+        list.clear();
+    }
+
+    void write(const Buffer& resource, const void* data, std::size_t bytes, const char* label) override {
+        const auto& b = static_cast<const GlesBuffer&>(resource);
+        const GLenum target = (b.desc().bind & bind_indices) ? GL_ELEMENT_ARRAY_BUFFER : GL_ARRAY_BUFFER;
+        glBindBuffer(target, b.id);
+        glBufferSubData(target, 0, static_cast<GLsizeiptr>(bytes), data);
+        check_gl(label ? label : "write buffer");
+    }
+    void read(const Texture&, unsigned, const std::function<void(const std::uint8_t*, unsigned)>&,
+              const char*) override {
+        throw std::runtime_error("Android GLES: staging texture readback is not implemented yet");
+    }
+    bool removed() const override { return false; }
+    bool wait_idle() override { glFinish(); return glGetError() == GL_NO_ERROR; }
+
+private:
+    std::string name_;
+    std::array<GLuint, program_count> programs_{};
+    GLuint vao_ = 0;
+};
+
+class GlesSwapChain final : public SwapChain {
+public:
+    GlesSwapChain(std::shared_ptr<Device> device, gles::AndroidEglContext& context)
+        : device_(std::move(device)), context_(&context) {
+        if (!context_->attached())
+            throw std::runtime_error("Android GLES: an attached EGL window is required");
+        width_ = context_->width();
+        height_ = context_->height();
+    }
+    void size(unsigned& width, unsigned& height, const char*) override {
+        width = width_;
+        height = height_;
+    }
+    std::shared_ptr<Texture> buffer(bool, const char*, const char*) override {
+        TextureDesc desc{};
+        desc.width = width_;
+        desc.height = height_;
+        desc.mips = 1;
+        desc.layers = 1;
+        desc.format = Format::rgba8;
+        desc.usage = Usage::gpu;
+        desc.bind = bind_target;
+        desc.samples = 1;
+        // The default EGL framebuffer is framebuffer zero; it is not a GL texture.
+        return std::make_shared<GlesTexture>(desc);
+    }
+    void resize(unsigned width, unsigned height, const char*) override {
+        if (width != context_->width() || height != context_->height())
+            throw std::runtime_error("Android GLES: resize requires the EGL window surface to be recreated");
+        width_ = width;
+        height_ = height;
+    }
+    Presented present(unsigned, const char* label) override {
+        if (!context_->swap_buffers())
+            throw std::runtime_error(std::string("Android GLES: EGL surface lost during ") +
+                                     (label ? label : "present"));
+        return Presented::ok;
+    }
+private:
+    std::shared_ptr<Device> device_;
+    gles::AndroidEglContext* context_;
+    unsigned width_ = 0, height_ = 0;
+};
+
+}  // namespace
+
+// Hidden/offscreen GUI captures require a separate EGL pbuffer context. The Android
+// window backend does not create one yet; fail explicitly rather than leave an
+// unresolved backend symbol or accidentally use a window-bound context.
+std::shared_ptr<Device> create_offscreen_device(const char* label) {
+    throw std::runtime_error(std::string("Android GLES: offscreen device is not available: ") +
+                             (label ? label : "unnamed request"));
+}
+
+Display create_android_window_display(gles::AndroidEglContext& context) {
+    context.make_current();
+    Display out;
+    out.backend = context.description();
+    out.device = std::make_shared<GlesDevice>(out.backend);
+    out.swap_chain = std::make_shared<GlesSwapChain>(out.device, context);
+    out.owned = false;
+    return out;
+}
+
+
 }  // namespace omega::gfx

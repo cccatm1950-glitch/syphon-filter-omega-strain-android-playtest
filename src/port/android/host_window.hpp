@@ -47,6 +47,7 @@ struct AndroidWindowDisplay {
     gfx::Display display;
     unsigned width = 1280, height = 720;
     std::function<void()> presented;
+    std::function<void()> pump_events;
 };
 void set_android_window_display(AndroidWindowDisplay display);
 
@@ -88,6 +89,7 @@ public:
     std::vector<HostEvent> take_events();
     void clear_events();
     void post_key(int key);
+    void pump_events() { if (pump_events_) pump_events_(); }
 
     void show(bool) {}
     void keep_hidden(bool on) { keep_hidden_ = on; }
@@ -133,6 +135,7 @@ private:
     std::shared_ptr<gfx::SwapChain> gfx_swap_;
     std::shared_ptr<gfx::Texture> back_;
     std::function<void()> presented_;
+    std::function<void()> pump_events_;
     std::string backend_, swap_description_;
     unsigned width_ = 1280, height_ = 720;
     std::atomic<bool> focused_{true}, minimized_{false}, paused_{false}, close_{false}, keep_hidden_{false}, focus_simulated_{false};

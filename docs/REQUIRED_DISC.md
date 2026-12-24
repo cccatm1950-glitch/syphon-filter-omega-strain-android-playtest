@@ -26,6 +26,32 @@ The hashes are measured from the supplied disc, not matched to an external dump
 database. PAL, Japanese, patched, rebuilt, and differently fingerprinted images
 are unsupported by the current recipe.
 
+## Android playtest file location
+
+The experimental Android launcher currently looks first for a file named
+`omega_strain.iso` in the app's external files directory. For this package,
+Android normally resolves that directory to:
+
+```text
+/storage/emulated/0/Android/data/com.syphonfilter.omegastrain/files/omega_strain.iso
+```
+
+The launcher also checks two legacy shared-storage locations, but Android's
+scoped-storage rules can prevent an app from reading those paths. A file in
+the ordinary Downloads folder is therefore **not guaranteed to be visible**.
+The Android build does not yet include a system document picker, so selecting
+an arbitrary ISO through the Android file browser is not supported yet.
+
+Keep the image unmodified and use the exact filename above. If your file
+manager cannot write to `Android/data`, Shizuku-enabled file managers may let
+you copy your own ISO into this app-specific folder. Shizuku is a file-management
+workaround for placing the file; it does not give the game process general
+privileged storage access. Once the ISO is in the app's own external files
+directory, Android normally allows this app to read it through its ordinary
+app-specific storage access. The app still verifies the full size and SHA-256;
+a matching filename alone does not make an image valid. The document-picker
+flow is still not implemented.
+
 ## Verify and extract
 
 ```powershell

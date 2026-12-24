@@ -23,10 +23,12 @@ set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -u ANativeActivity_o
 target_link_libraries(omega_android_platform PUBLIC omega_core log android EGL GLESv3 OpenSLES)
 
 add_library(omega_gfx_gles STATIC
+    src/port/android/egl_context_android.cpp
     src/port/android/gfx_gles_android.cpp
+    src/port/android/gfx_gles_shaders.cpp
     src/port/gfx/gfx_render_thread.cpp
 )
-target_compile_definitions(omega_gfx_gles PRIVATE GL_GLEXT_PROTOTYPES=1 EGL_EGLEXT_PROTOTYPES=1 OMEGA_GLES=1)
+target_compile_definitions(omega_gfx_gles PRIVATE GL_GLEXT_PROTOTYPES=1 EGL_EGLEXT_PROTOTYPES=1 OMEGA_GLES=1 OMEGA_ANDROID=1)
 target_link_libraries(omega_gfx_gles PUBLIC omega_core omega_android_platform)
 
 add_library(omega SHARED
@@ -63,6 +65,7 @@ string(JSON OMEGA_ANDROID_EXE_SHA256 GET "${OMEGA_ANDROID_DISC_PROFILE}" executa
 string(JSON OMEGA_ANDROID_BOOT_EXECUTABLE GET "${OMEGA_ANDROID_DISC_PROFILE}" boot_executable)
 
 target_compile_definitions(omega PRIVATE
+    OMEGA_ANDROID=1
     OMEGA_ISO_SIZE=${OMEGA_ANDROID_ISO_SIZE}ULL
     OMEGA_ISO_SHA256="${OMEGA_ANDROID_ISO_SHA256}"
     OMEGA_EXE_SIZE=${OMEGA_ANDROID_EXE_SIZE}ULL
