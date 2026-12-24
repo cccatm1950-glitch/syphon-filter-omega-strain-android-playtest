@@ -236,20 +236,26 @@ public:
                 programs_[index] = gles::create_gui_program();
                 break;
             case Program::scene_model:
-            case Program::shadow_buffer:
-            case Program::shadow_receiver:
-                // Shadow variants temporarily share the native mesh shader while their dedicated GLES passes land.
                 programs_[index] = gles::create_scene_model_program();
+                break;
+            case Program::shadow_buffer:
+                programs_[index] = gles::create_shadow_buffer_program();
+                break;
+            case Program::shadow_receiver:
+                programs_[index] = gles::create_shadow_receiver_program();
                 break;
             default:
                 throw std::runtime_error("Android GLES: requested shader program is not implemented yet (program " +
                                          std::to_string(index) + ")");
             }
         }
-        if (program == Program::scene_model || program == Program::shadow_buffer ||
-            program == Program::shadow_receiver) {
+        if (program == Program::scene_model || program == Program::shadow_receiver) {
             const GLuint block = glGetUniformBlockIndex(programs_[index], "SceneBlock");
             if (block != GL_INVALID_INDEX) glUniformBlockBinding(programs_[index], block, 0);
+        }
+        if (program == Program::shadow_buffer || program == Program::shadow_receiver) {
+            const GLuint block = glGetUniformBlockIndex(programs_[index], "ShadowBlock");
+            if (block != GL_INVALID_INDEX) glUniformBlockBinding(programs_[index], block, 1);
         }
         check_gl("prepare shader program");
     }
@@ -424,13 +430,16 @@ public:
                 if (c.program == Program::gui) {
                     const GLint sampler = glGetUniformLocation(programs_[index], "imageTexture");
                     if (sampler >= 0) glUniform1i(sampler, 0);
-                } else if (c.program == Program::scene_model ||
-                           c.program == Program::shadow_buffer ||
-                           c.program == Program::shadow_receiver) {
+                } else if (c.program == Program::scene_model || c.program == Program::shadow_buffer) {
                     const GLint sampler = glGetUniformLocation(programs_[index], "surfaceTexture");
                     if (sampler >= 0) glUniform1i(sampler, 0);
                     const GLint multiplier = glGetUniformLocation(programs_[index], "omegaBlendMul");
                     if (multiplier >= 0) glUniform4f(multiplier, 1.0F, 1.0F, 1.0F, -1.0F);
+                } else if (c.program == Program::shadow_receiver) {
+                    const GLint shadow_sampler = glGetUniformLocation(programs_[index], "shadowBuffers");
+                    const GLint projector_sampler = glGetUniformLocation(programs_[index], "projectorTexture");
+                    if (shadow_sampler >= 0) glUniform1i(shadow_sampler, 1);
+                    if (projector_sampler >= 0) glUniform1i(projector_sampler, 2);
                 }
                 break;
             }
