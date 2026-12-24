@@ -420,6 +420,38 @@ void main() {
 }
 )glsl";
 }
+
+constexpr char particle_clip_vertex_source[] = R"glsl(#version 300 es
+precision highp float;
+layout(location=0) in vec4 position;
+layout(location=1) in vec2 uv;
+layout(location=2) in vec4 colour;
+out vec2 vUv;
+out vec4 vColour;
+void main() {
+    gl_Position = position;
+    vUv = uv;
+    vColour = colour;
+}
+)glsl";
+
+constexpr char particle_clip_fragment_source[] = R"glsl(#version 300 es
+precision mediump float;
+uniform sampler2D imageTexture;
+in vec2 vUv;
+in vec4 vColour;
+out vec4 fragColor;
+void main() {
+    vec4 texel = texture(imageTexture, vUv);
+    if (texel.a * 255.0 * vColour.a < 2.0) discard;
+    fragColor = clamp(texel * vColour, 0.0, 1.0);
+}
+)glsl";
+
+GLuint create_particle_clip_program() {
+    return link_program(particle_clip_vertex_source, particle_clip_fragment_source, "particle-clip");
+}
+
 GLuint create_particle_sprite_program() {
     return link_program(particle_vertex_source, particle_fragment_source, "particle-sprite");
 }
