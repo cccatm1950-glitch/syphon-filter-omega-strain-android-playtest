@@ -109,6 +109,8 @@ public:
         programs_.fill(0);
         if (vao_) glDeleteVertexArrays(1, &vao_);
         if (target_framebuffer_) glDeleteFramebuffers(1, &target_framebuffer_);
+        if (copy_read_framebuffer_) glDeleteFramebuffers(1, &copy_read_framebuffer_);
+        if (copy_draw_framebuffer_) glDeleteFramebuffers(1, &copy_draw_framebuffer_);
     }
     const std::string& name() const override { return name_; }
     Capabilities capabilities() const override { return {}; }
@@ -586,8 +588,114 @@ public:
             case Command::Op::draw_indexed: glDrawElements(GL_TRIANGLES, c.a, GL_UNSIGNED_INT,
                                                             reinterpret_cast<const void*>(static_cast<std::uintptr_t>(c.b) * sizeof(std::uint32_t))); break;
             case Command::Op::copy:
-            case Command::Op::copy_region:
-                throw std::runtime_error("Android GLES: texture copy is not implemented yet");
+            case Command::Op::copy_region: {
+                const auto& destination = texture(c.objects[0]);
+                const auto& source = texture(c.objects[1]);
+                const auto& dd = destination.desc();
+                const auto& sd = source.desc();
+                if (!destination.id || !source.id)
+                    throw std::runtime_error("Android GLES: cannot copy the EGL swap-chain framebuffer as a texture");
+                if (dd.format != sd.format)
+                    throw std::runtime_error("Android GLES: texture copy requires matching formats");
+                const bool depth_copy = sd.format == Format::d24s8;
+                if (depth_copy != (dd.format == Format::d24s8))
+                    throw std::runtime_error("Android GLES: incompatible colour/depth texture copy");
+                if (!copy_read_framebuffer_) glGenFramebuffers(1, &copy_read_framebuffer_);
+                if (!copy_draw_framebuffer_) glGenFramebuffers(1, &copy_draw_framebuffer_);
+
+                GLint old_read = 0, old_draw = 0;
+                glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &old_read);
+                glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &old_draw);
+                const auto attach = [&](GLenum framebuffer_target, const GlesTexture& value,
+                                        unsigned subresource) {
+                    const unsigned mip = subresource % value.desc().mips;
+                    const unsigned layer = subresource / value.desc().mips;
+                    if (mip >= value.desc().mips || layer >= value.desc().layers)
+                        throw std::runtime_error("Android GLES: texture copy subresource is out of range");
+                    const GLenum attachment = depth_copy ? GL_DEPTH_STENCIL_ATTACHMENT : GL_COLOR_ATTACHMENT0;
+                    if (depth_copy) {
+                        glFramebufferTexture2D(framebuffer_target, attachment, GL_TEXTURE_2D, value.id,
+                                               static_cast<GLint>(mip));
+                        glDrawBuffers(1, (const GLenum[]){GL_NONE});
+                        glReadBuffer(GL_NONE);
+                    } else if (value.target() == GL_TEXTURE_2D_ARRAY) {
+                        glFramebufferTextureLayer(framebuffer_target, attachment, value.id,
+                                                  static_cast<GLint>(mip), static_cast<GLint>(layer));
+                        const GLenum colour = GL_COLOR_ATTACHMENT0;
+                        if (framebuffer_target == GL_DRAW_FRAMEBUFFER) glDrawBuffers(1, &colour);
+                        else glReadBuffer(colour);
+                    } else {
+                        glFramebufferTexture2D(framebuffer_target, attachment, GL_TEXTURE_2D, value.id,
+                                               static_cast<GLint>(mip));
+                        const GLenum colour = GL_COLOR_ATTACHMENT0;
+                        if (framebuffer_target == GL_DRAW_FRAMEBUFFER) glDrawBuffers(1, &colour);
+                        else glReadBuffer(colour);
+                    }
+                    if (glCheckFramebufferStatus(framebuffer_target) != GL_FRAMEBUFFER_COMPLETE)
+                        throw std::runtime_error("Android GLES: incomplete framebuffer during texture copy");
+                };
+
+                const auto copy_subresource = [&](unsigned destination_sub, unsigned source_sub,
+                                                  unsigned destination_x, unsigned destination_y,
+                                                  unsigned source_left, unsigned source_top,
+                                                  unsigned source_right, unsigned source_bottom) {
+                    const unsigned source_mip = source_sub % sd.mips;
+                    const unsigned destination_mip = destination_sub % dd.mips;
+                    const unsigned source_width = std::max(1u, sd.width >> source_mip);
+                    const unsigned source_height = std::max(1u, sd.height >> source_mip);
+                    const unsigned destination_width = std::max(1u, dd.width >> destination_mip);
+                    const unsigned destination_height = std::max(1u, dd.height >> destination_mip);
+                    if (source_left > source_right || source_top > source_bottom ||
+                        source_right > source_width || source_bottom > source_height)
+                        throw std::runtime_error("Android GLES: texture copy source rectangle is out of range");
+                    const unsigned copy_width = source_right - source_left;
+                    const unsigned copy_height = source_bottom - source_top;
+                    if (destination_x > destination_width || destination_y > destination_height ||
+                        copy_width > destination_width - destination_x ||
+                        copy_height > destination_height - destination_y)
+                        throw std::runtime_error("Android GLES: texture copy destination rectangle is out of range");
+
+                    glBindFramebuffer(GL_READ_FRAMEBUFFER, copy_read_framebuffer_);
+                    attach(GL_READ_FRAMEBUFFER, source, source_sub);
+                    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, copy_draw_framebuffer_);
+                    attach(GL_DRAW_FRAMEBUFFER, destination, destination_sub);
+                    const GLbitfield mask = depth_copy
+                        ? (GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT) : GL_COLOR_BUFFER_BIT;
+                    glBlitFramebuffer(static_cast<GLint>(source_left), static_cast<GLint>(source_top),
+                                      static_cast<GLint>(source_right), static_cast<GLint>(source_bottom),
+                                      static_cast<GLint>(destination_x), static_cast<GLint>(destination_y),
+                                      static_cast<GLint>(destination_x + copy_width),
+                                      static_cast<GLint>(destination_y + copy_height),
+                                      mask, GL_NEAREST);
+                };
+
+                if (c.op == Command::Op::copy) {
+                    if (dd.width != sd.width || dd.height != sd.height ||
+                        dd.mips != sd.mips || dd.layers != sd.layers)
+                        throw std::runtime_error("Android GLES: whole-texture copy requires matching dimensions, mips and layers");
+                    const unsigned subresources = sd.mips * sd.layers;
+                    for (unsigned sub = 0; sub < subresources; ++sub) {
+                        const unsigned mip = sub % sd.mips;
+                        copy_subresource(sub, sub, 0, 0, 0, 0,
+                                         std::max(1u, sd.width >> mip),
+                                         std::max(1u, sd.height >> mip));
+                    }
+                } else {
+                    const Box* box = (c.flags & 1)
+                        ? reinterpret_cast<const Box*>(list.arena(c.slot)) : nullptr;
+                    const unsigned source_sub = c.d;
+                    const unsigned source_mip = source_sub % sd.mips;
+                    const unsigned source_width = std::max(1u, sd.width >> source_mip);
+                    const unsigned source_height = std::max(1u, sd.height >> source_mip);
+                    copy_subresource(c.a, source_sub, c.b, c.c,
+                                     box ? box->left : 0u, box ? box->top : 0u,
+                                     box ? box->right : source_width,
+                                     box ? box->bottom : source_height);
+                }
+                glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(old_read));
+                glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(old_draw));
+                break;
+            }
             case Command::Op::flush: glFlush(); break;
             case Command::Op::reset_state:
                 glBindVertexArray(0); glUseProgram(0); glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -619,6 +727,8 @@ private:
     std::array<GLuint, program_count> programs_{};
     GLuint vao_ = 0;
     GLuint target_framebuffer_ = 0;
+    GLuint copy_read_framebuffer_ = 0;
+    GLuint copy_draw_framebuffer_ = 0;
     Program current_program_ = Program::gui;
 };
 
