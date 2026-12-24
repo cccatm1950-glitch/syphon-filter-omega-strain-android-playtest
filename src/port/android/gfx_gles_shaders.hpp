@@ -21,6 +21,7 @@ enum class SceneAlphaVariant {
 GLuint create_scene_model_program(SceneAlphaVariant variant = SceneAlphaVariant::normal);
 GLuint create_shadow_buffer_program();
 GLuint create_shadow_receiver_program();
+GLuint create_particle_sprite_program();
 GLuint create_corona_probe_program();
 GLuint create_corona_reduce_program();
 GLuint create_corona_element_program();
