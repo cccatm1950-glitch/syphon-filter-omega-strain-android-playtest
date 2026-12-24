@@ -616,8 +616,9 @@ public:
                     if (depth_copy) {
                         glFramebufferTexture2D(framebuffer_target, attachment, GL_TEXTURE_2D, value.id,
                                                static_cast<GLint>(mip));
-                        glDrawBuffers(1, (const GLenum[]){GL_NONE});
-                        glReadBuffer(GL_NONE);
+                        const GLenum no_colour = GL_NONE;
+                        if (framebuffer_target == GL_DRAW_FRAMEBUFFER) glDrawBuffers(1, &no_colour);
+                        else glReadBuffer(GL_NONE);
                     } else if (value.target() == GL_TEXTURE_2D_ARRAY) {
                         glFramebufferTextureLayer(framebuffer_target, attachment, value.id,
                                                   static_cast<GLint>(mip), static_cast<GLint>(layer));
