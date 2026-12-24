@@ -392,6 +392,92 @@ GLuint create_shadow_receiver_program() {
     return link_program(shadow_receiver_vertex_source, shadow_receiver_fragment_source, "shadow-receiver");
 }
 
+
+namespace {
+constexpr char corona_vertex_source[] = R"glsl(#version 300 es
+precision highp float;
+layout(location=0) in vec4 position;
+layout(location=1) in vec2 uv;
+layout(location=2) in vec4 colour;
+layout(location=3) in vec4 params;
+out highp vec2 vUv;
+out highp vec4 vColour;
+out highp vec4 vParams;
+void main() {
+    gl_Position = position;
+    vUv = uv;
+    vColour = colour;
+    vParams = params;
+}
+)glsl";
+constexpr char corona_probe_fragment_source[] = R"glsl(#version 300 es
+precision highp float;
+in highp vec4 vColour;
+layout(location=0) out float fragmentColor;
+void main() { fragmentColor = vColour.a; }
+)glsl";
+constexpr char corona_reduce_fragment_source[] = R"glsl(#version 300 es
+precision highp float;
+in highp vec4 vParams;
+uniform sampler2D imageTexture;
+uniform sampler2D imageSamplerTexture;
+layout(location=0) out float fragmentColor;
+float sample32(vec4 p, int x, int y) {
+    return floor(texture(imageTexture, p.xy + p.zw * vec2(float(x), float(y))).r * 255.0 + 1.0/512.0);
+}
+void main() {
+    vec4 p = vParams;
+    float s2 = 0.0;
+    for (int a=0;a<4;++a) {
+        float s4=0.0;
+        for (int b=0;b<4;++b) {
+            float s8=0.0;
+            for (int c=0;c<4;++c) {
+                float s16=0.0;
+                for (int d=0;d<4;++d) {
+                    int x=(((a&1)*2+(b&1))*2+(c&1))*2+(d&1);
+                    int y=(((a>>1)*2+(b>>1))*2+(c>>1))*2+(d>>1);
+                    float s32=0.0;
+                    for (int e=0;e<4;++e)
+                        s32 += sample32(p,2*x+(e&1),2*y+(e>>1));
+                    s16 += floor(s32/4.0);
+                }
+                s8 += floor(s16/4.0);
+            }
+            s4 += floor(s8/4.0);
+        }
+        s2 += floor(s4/4.0);
+    }
+    fragmentColor=floor(s2/4.0)/255.0;
+}
+)glsl";
+constexpr char corona_element_fragment_source[] = R"glsl(#version 300 es
+precision highp float;
+in highp vec2 vUv;
+in highp vec4 vColour;
+in highp vec4 vParams;
+uniform sampler2D imageTexture;
+uniform sampler2D visibilityTexture;
+layout(location=0) out vec4 fragmentColor;
+void main() {
+    vec3 t=round(texture(imageTexture,vUv).rgb*255.0);
+    vec3 cs=min(floor(t*vColour.rgb/128.0),255.0);
+    float vis=texelFetch(visibilityTexture,ivec2(int(vParams.x),0),0).r*255.0;
+    float alpha=min(floor(vis*vColour.a/128.0),255.0);
+    fragmentColor=vec4(floor(cs*alpha/128.0)/255.0,0.0);
+}
+)glsl";
+}
+GLuint create_corona_probe_program() {
+    return link_program(corona_vertex_source, corona_probe_fragment_source, "corona-probe");
+}
+GLuint create_corona_reduce_program() {
+    return link_program(corona_vertex_source, corona_reduce_fragment_source, "corona-reduce");
+}
+GLuint create_corona_element_program() {
+    return link_program(corona_vertex_source, corona_element_fragment_source, "corona-element");
+}
+
 namespace {
 constexpr char gui_vertex_source[] = R"glsl(#version 300 es
 precision highp float;
