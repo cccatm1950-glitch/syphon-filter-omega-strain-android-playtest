@@ -518,13 +518,18 @@ public:
         circle(width*0.20F,height*0.79F,sr*0.58F,0.10F,0.15F,0.22F,0.56F);
         circle(width*0.80F,height*0.79F,sr,0.78F,0.86F,0.96F,0.20F);
         circle(width*0.80F,height*0.79F,sr*0.58F,0.10F,0.15F,0.22F,0.56F);
-        // Shoulder buttons and the central Select/Start pair.
-        const float pillw=unit*0.12F,pillh=unit*0.027F;
-        circle(width*0.18F,height*0.10F,pillh,0.75F,0.84F,0.96F,0.30F);
-        circle(width*0.82F,height*0.10F,pillh,0.75F,0.84F,0.96F,0.30F);
+        // Four separate shoulder buttons: L2/L1 on the left, R1/R2 on the right.
+        const float pillh=unit*0.027F;
+        circle(width*0.13F,height*0.10F,pillh,0.75F,0.84F,0.96F,0.34F);
+        circle(width*0.37F,height*0.10F,pillh,0.75F,0.84F,0.96F,0.34F);
+        circle(width*0.63F,height*0.10F,pillh,0.75F,0.84F,0.96F,0.34F);
+        circle(width*0.87F,height*0.10F,pillh,0.75F,0.84F,0.96F,0.34F);
+        // Dedicated L3/R3 click targets, separate from analog movement zones.
+        pad_button(width*0.38F,height*0.66F,fr);
+        pad_button(width*0.62F,height*0.66F,fr);
+        // Select and Start remain centered above the face controls.
         circle(width*0.44F,height*0.22F,pillh*0.8F,0.75F,0.84F,0.96F,0.32F);
         circle(width*0.56F,height*0.22F,pillh*0.8F,0.75F,0.84F,0.96F,0.32F);
-        (void)pillw;
         glBindVertexArray((GLuint)old_vao); glBindBuffer(GL_ARRAY_BUFFER,(GLuint)old_array);
         glUseProgram((GLuint)old_program); glViewport(old_viewport[0],old_viewport[1],old_viewport[2],old_viewport[3]);
         glBlendEquationSeparate((GLenum)old_eq_rgb,(GLenum)old_eq_alpha);
