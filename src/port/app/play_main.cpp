@@ -5021,7 +5021,9 @@ std::optional<std::uint32_t> mods_texture_cap_flag;   // --mods-texture-cap <MB>
         frontend_options.lan_mod_policy=lan_mod_policy;  // port-only (132md5)
         if(fullscreen_flag&&frontend_only&&frontend_hidden)std::cout<<"Host window (port-only): --fullscreen ignored (no visible window)\n";
         if(frontend_only){
+            #if !defined(OMEGA_ANDROID)
             if(!fs::is_regular_file("config/disc_us.json"))throw std::runtime_error("Run the sandbox from the repository root");
+#endif
             std::cout<<"Verifying the complete ISO...\n";
             auto stream=open_verified_iso(iso,OMEGA_ISO_SIZE,OMEGA_ISO_SHA256);
             DiscImage disc(stream,OMEGA_ISO_SIZE);
@@ -5103,7 +5105,9 @@ std::optional<std::uint32_t> mods_texture_cap_flag;   // --mods-texture-cap <MB>
             if(!mission_scripts)throw std::runtime_error("--test-audio-device needs --mission-scripts (the sound layer is built with the script host)");
             (void)audio::parse_audio_device_events(test_audio_device);   // a malformed list fails before the level load
         }
-        if(!fs::is_regular_file("config/disc_us.json"))throw std::runtime_error("Run the sandbox from the repository root");
+        #if !defined(OMEGA_ANDROID)
+            if(!fs::is_regular_file("config/disc_us.json"))throw std::runtime_error("Run the sandbox from the repository root");
+#endif
 
         std::ifstream tuning_stream(tuning_path);if(!tuning_stream)throw std::runtime_error("Cannot read tuning");
         const auto tuning=read_actor_animation_tuning(tuning_stream);
