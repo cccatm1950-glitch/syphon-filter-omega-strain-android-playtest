@@ -210,10 +210,28 @@ public:
     void prepare(Program program) override {
         const auto index = static_cast<std::size_t>(program);
         if (index >= programs_.size()) throw std::runtime_error("Android GLES: invalid program");
-        if (program != Program::gui)
-            throw std::runtime_error("Android GLES: requested shader program is not implemented yet");
-        if (!programs_[index]) programs_[index] = gles::create_gui_program();
-        check_gl("prepare GUI program");
+        if (!programs_[index]) {
+            switch (program) {
+            case Program::gui:
+                programs_[index] = gles::create_gui_program();
+                break;
+            case Program::scene_model:
+            case Program::shadow_buffer:
+            case Program::shadow_receiver:
+                // Shadow variants temporarily share the native mesh shader while their dedicated GLES passes land.
+                programs_[index] = gles::create_scene_model_program();
+                break;
+            default:
+                throw std::runtime_error("Android GLES: requested shader program is not implemented yet (program " +
+                                         std::to_string(index) + ")");
+            }
+        }
+        if (program == Program::scene_model || program == Program::shadow_buffer ||
+            program == Program::shadow_receiver) {
+            const GLuint block = glGetUniformBlockIndex(programs_[index], "SceneBlock");
+            if (block != GL_INVALID_INDEX) glUniformBlockBinding(programs_[index], block, 0);
+        }
+        check_gl("prepare shader program");
     }
 
     void submit(CommandList& list) override {
@@ -364,27 +382,53 @@ public:
                 if (index >= programs_.size() || !programs_[index])
                     throw std::runtime_error("Android GLES: program used before prepare()");
                 glUseProgram(programs_[index]);
+                current_program_ = c.program;
+                if (!vao_) glGenVertexArrays(1, &vao_);
+                glBindVertexArray(vao_);
                 if (c.program == Program::gui) {
                     const GLint sampler = glGetUniformLocation(programs_[index], "imageTexture");
                     if (sampler >= 0) glUniform1i(sampler, 0);
-                    if (!vao_) glGenVertexArrays(1, &vao_);
-                    glBindVertexArray(vao_);
+                } else if (c.program == Program::scene_model ||
+                           c.program == Program::shadow_buffer ||
+                           c.program == Program::shadow_receiver) {
+                    const GLint sampler = glGetUniformLocation(programs_[index], "surfaceTexture");
+                    if (sampler >= 0) glUniform1i(sampler, 0);
+                    const GLint multiplier = glGetUniformLocation(programs_[index], "omegaBlendMul");
+                    if (multiplier >= 0) glUniform4f(multiplier, 1.0F, 1.0F, 1.0F, -1.0F);
                 }
                 break;
             }
             case Command::Op::set_vertex_buffer: {
                 const GLuint id = buffer(c.objects[0]).id;
                 glBindBuffer(GL_ARRAY_BUFFER, id);
-                glEnableVertexAttribArray(0); glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, c.a, reinterpret_cast<void*>(static_cast<std::uintptr_t>(c.b)));
-                glEnableVertexAttribArray(1); glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, c.a, reinterpret_cast<void*>(static_cast<std::uintptr_t>(c.b + sizeof(float) * 2)));
-                glEnableVertexAttribArray(2); glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, c.a, reinterpret_cast<void*>(static_cast<std::uintptr_t>(c.b + sizeof(float) * 4)));
-                glEnableVertexAttribArray(3); glVertexAttribPointer(3, 2, GL_FLOAT, GL_FALSE, c.a, reinterpret_cast<void*>(static_cast<std::uintptr_t>(c.b + sizeof(float) * 8)));
+                if (current_program_ == Program::scene_model ||
+                    current_program_ == Program::shadow_buffer ||
+                    current_program_ == Program::shadow_receiver) {
+                    // MeshVertex (60 bytes): position, normal, UV, colour, gore.
+                    glEnableVertexAttribArray(0); glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, c.a, reinterpret_cast<void*>(static_cast<std::uintptr_t>(c.b)));
+                    glEnableVertexAttribArray(1); glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, c.a, reinterpret_cast<void*>(static_cast<std::uintptr_t>(c.b + 3 * sizeof(float))));
+                    glEnableVertexAttribArray(2); glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, c.a, reinterpret_cast<void*>(static_cast<std::uintptr_t>(c.b + 6 * sizeof(float))));
+                    glEnableVertexAttribArray(3); glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, c.a, reinterpret_cast<void*>(static_cast<std::uintptr_t>(c.b + 8 * sizeof(float))));
+                    glEnableVertexAttribArray(4); glVertexAttribPointer(4, 3, GL_FLOAT, GL_FALSE, c.a, reinterpret_cast<void*>(static_cast<std::uintptr_t>(c.b + 12 * sizeof(float))));
+                } else {
+                    glEnableVertexAttribArray(0); glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, c.a, reinterpret_cast<void*>(static_cast<std::uintptr_t>(c.b)));
+                    glEnableVertexAttribArray(1); glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, c.a, reinterpret_cast<void*>(static_cast<std::uintptr_t>(c.b + sizeof(float) * 2)));
+                    glEnableVertexAttribArray(2); glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, c.a, reinterpret_cast<void*>(static_cast<std::uintptr_t>(c.b + sizeof(float) * 4)));
+                    glEnableVertexAttribArray(3); glVertexAttribPointer(3, 2, GL_FLOAT, GL_FALSE, c.a, reinterpret_cast<void*>(static_cast<std::uintptr_t>(c.b + sizeof(float) * 8)));
+                    glDisableVertexAttribArray(4);
+                }
                 break;
             }
             case Command::Op::set_index_buffer:
                 glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, buffer(c.objects[0]).id);
                 break;
             case Command::Op::set_constants:
+                for (unsigned i = 0; i < c.count; ++i) {
+                    if (c.objects[i])
+                        glBindBufferBase(GL_UNIFORM_BUFFER, c.slot + i, buffer(c.objects[i]).id);
+                    else
+                        glBindBufferBase(GL_UNIFORM_BUFFER, c.slot + i, 0);
+                }
                 break;
             case Command::Op::set_sampler: {
                 const auto* sampler = c.objects[0]
@@ -401,7 +445,8 @@ public:
                 break;
             case Command::Op::update_buffer: {
                 const auto& b = buffer(c.objects[0]);
-                const GLenum target = (b.desc().bind & bind_indices) ? GL_ELEMENT_ARRAY_BUFFER : GL_ARRAY_BUFFER;
+                const GLenum target = (b.desc().bind & bind_constants) ? GL_UNIFORM_BUFFER :
+                                      (b.desc().bind & bind_indices) ? GL_ELEMENT_ARRAY_BUFFER : GL_ARRAY_BUFFER;
                 glBindBuffer(target, b.id);
                 glBufferSubData(target, c.c, c.b, list.arena(c.a));
                 break;
@@ -452,6 +497,7 @@ private:
     std::array<GLuint, program_count> programs_{};
     GLuint vao_ = 0;
     GLuint target_framebuffer_ = 0;
+    Program current_program_ = Program::gui;
 };
 
 
