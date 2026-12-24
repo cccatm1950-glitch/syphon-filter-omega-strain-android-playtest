@@ -17,7 +17,7 @@ layout(location = 2) in vec2 uv;
 layout(location = 3) in vec4 color;
 layout(location = 4) in vec3 gore;
 
-uniform vec4 Scene[11];
+layout(std140) uniform SceneBlock { vec4 Scene[11]; };
 
 out highp vec3 vNormal;
 out highp vec2 vUv;
@@ -78,7 +78,7 @@ in highp vec3 vGore;
 in highp vec2 vFog;
 
 uniform sampler2D surfaceTexture;
-uniform vec4 Scene[11];
+layout(std140) uniform SceneBlock { vec4 Scene[11]; };
 uniform vec4 omegaBlendMul;
 
 layout(location = 0) out vec4 fragmentColor;
