@@ -23,6 +23,7 @@ GLuint create_shadow_buffer_program();
 GLuint create_shadow_receiver_program();
 GLuint create_particle_sprite_program();
 GLuint create_particle_clip_program();
+GLuint create_particle_haze_program();
 GLuint create_corona_probe_program();
 GLuint create_corona_reduce_program();
 GLuint create_corona_element_program();
