@@ -1,6 +1,8 @@
 #include "gfx_device.hpp"
 #include "gfx_gles_shaders.hpp"
 #include "egl_context_android.hpp"
+#include "gfx_gles_android.hpp"
+#include "android_input.hpp"
 
 #include <GLES3/gl3.h>
 
@@ -15,6 +17,12 @@
 #include <vector>
 
 namespace omega::gfx {
+
+namespace { TouchOverlayState g_touch_overlay_state{}; }
+void set_android_touch_overlay_state(const TouchOverlayState& state) {
+    g_touch_overlay_state = state;
+}
+
 namespace {
 
 void check_gl(const char* operation) {
@@ -497,39 +505,49 @@ public:
             glBufferData(GL_ARRAY_BUFFER,(GLsizeiptr)(v.size()*sizeof(float)),v.data(),GL_STREAM_DRAW);
             glUniform4f(tint_,r,g,b,a); glDrawArrays(GL_TRIANGLE_FAN,0,(GLsizei)(v.size()/2));
         };
-        const auto pad_button=[&](float x,float y,float radius){circle(x,y,radius,0.72F,0.82F,0.94F,0.24F);circle(x,y,radius*0.72F,0.08F,0.12F,0.18F,0.38F);};
+        const auto pad_button=[&](float x,float y,float radius,bool pressed=false){
+            circle(x,y,radius,pressed?0.22F:0.72F,pressed?0.92F:0.82F,pressed?1.0F:0.94F,pressed?0.66F:0.24F);
+            circle(x,y,radius*0.72F,pressed?0.04F:0.08F,pressed?0.34F:0.12F,pressed?0.48F:0.18F,pressed?0.82F:0.38F);
+            if(pressed) circle(x,y,radius*1.12F,0.32F,0.92F,1.0F,0.28F);
+        };
         const float unit=std::min((float)width,(float)height);
         const float r=unit*0.052F;
         // Left D-pad cluster, matching the upper-left touch zone.
         const float dr=r*0.62F;
-        pad_button(width*0.17F,height*0.34F,dr); // Up
-        pad_button(width*0.22F,height*0.43F,dr); // Right
-        pad_button(width*0.17F,height*0.52F,dr); // Down
-        pad_button(width*0.12F,height*0.43F,dr); // Left
+        pad_button(width*0.17F,height*0.34F,dr,(g_touch_overlay_state.pressed_buttons&omega::ds2::up)!=0); // Up
+        pad_button(width*0.22F,height*0.43F,dr,(g_touch_overlay_state.pressed_buttons&omega::ds2::right)!=0); // Right
+        pad_button(width*0.17F,height*0.52F,dr,(g_touch_overlay_state.pressed_buttons&omega::ds2::down)!=0); // Down
+        pad_button(width*0.12F,height*0.43F,dr,(g_touch_overlay_state.pressed_buttons&omega::ds2::left)!=0); // Left
         // Face-button diamond, positioned inside the matching touch zones.
         const float fr=r*0.62F;
-        pad_button(width*0.84F,height*0.29F,fr); // Triangle
-        pad_button(width*0.92F,height*0.41F,fr); // Circle
-        pad_button(width*0.84F,height*0.52F,fr); // Cross
-        pad_button(width*0.76F,height*0.41F,fr); // Square
+        pad_button(width*0.84F,height*0.29F,fr,(g_touch_overlay_state.pressed_buttons&omega::ds2::triangle)!=0); // Triangle
+        pad_button(width*0.92F,height*0.41F,fr,(g_touch_overlay_state.pressed_buttons&omega::ds2::circle)!=0); // Circle
+        pad_button(width*0.84F,height*0.52F,fr,(g_touch_overlay_state.pressed_buttons&omega::ds2::cross)!=0); // Cross
+        pad_button(width*0.76F,height*0.41F,fr,(g_touch_overlay_state.pressed_buttons&omega::ds2::square)!=0); // Square
         // Analog stick wells and neutral thumb pads.
         const float sr=unit*0.085F;
-        circle(width*0.20F,height*0.79F,sr,0.78F,0.86F,0.96F,0.20F);
-        circle(width*0.20F,height*0.79F,sr*0.58F,0.10F,0.15F,0.22F,0.56F);
-        circle(width*0.80F,height*0.79F,sr,0.78F,0.86F,0.96F,0.20F);
-        circle(width*0.80F,height*0.79F,sr*0.58F,0.10F,0.15F,0.22F,0.56F);
+        circle(width*0.20F,height*0.79F,sr,0.78F,0.86F,0.96F,g_touch_overlay_state.left_stick_active?0.38F:0.20F);
+        circle(width*0.80F,height*0.79F,sr,0.78F,0.86F,0.96F,g_touch_overlay_state.right_stick_active?0.38F:0.20F);
+        const float stick_travel=sr*0.42F;
+        const float lcx=width*0.20F+g_touch_overlay_state.left_x*stick_travel;
+        const float lcy=height*0.79F+g_touch_overlay_state.left_y*stick_travel;
+        const float rcx=width*0.80F+g_touch_overlay_state.right_x*stick_travel;
+        const float rcy=height*0.79F+g_touch_overlay_state.right_y*stick_travel;
+        circle(lcx,lcy,sr*0.58F,g_touch_overlay_state.left_stick_active?0.18F:0.10F,g_touch_overlay_state.left_stick_active?0.62F:0.15F,g_touch_overlay_state.left_stick_active?0.92F:0.22F,g_touch_overlay_state.left_stick_active?0.88F:0.56F);
+        circle(rcx,rcy,sr*0.58F,g_touch_overlay_state.right_stick_active?0.18F:0.10F,g_touch_overlay_state.right_stick_active?0.62F:0.15F,g_touch_overlay_state.right_stick_active?0.92F:0.22F,g_touch_overlay_state.right_stick_active?0.88F:0.56F);
         // Four separate shoulder buttons: L2/L1 on the left, R1/R2 on the right.
         const float pillh=unit*0.027F;
-        circle(width*0.13F,height*0.10F,pillh,0.75F,0.84F,0.96F,0.34F);
-        circle(width*0.37F,height*0.10F,pillh,0.75F,0.84F,0.96F,0.34F);
-        circle(width*0.63F,height*0.10F,pillh,0.75F,0.84F,0.96F,0.34F);
-        circle(width*0.87F,height*0.10F,pillh,0.75F,0.84F,0.96F,0.34F);
+        const auto shoulder=[&](float x,std::uint16_t mask){const bool down=(g_touch_overlay_state.pressed_buttons&mask)!=0;circle(x,height*0.10F,pillh,down?0.18F:0.75F,down?0.72F:0.84F,down?1.0F:0.96F,down?0.86F:0.34F);};
+        shoulder(width*0.13F,omega::ds2::l2); shoulder(width*0.37F,omega::ds2::l1);
+        shoulder(width*0.63F,omega::ds2::r1); shoulder(width*0.87F,omega::ds2::r2);
         // Dedicated L3/R3 click targets, separate from analog movement zones.
-        pad_button(width*0.38F,height*0.66F,fr);
-        pad_button(width*0.62F,height*0.66F,fr);
-        // Select and Start remain centered above the face controls.
-        circle(width*0.44F,height*0.22F,pillh*0.8F,0.75F,0.84F,0.96F,0.32F);
-        circle(width*0.56F,height*0.22F,pillh*0.8F,0.75F,0.84F,0.96F,0.32F);
+        pad_button(width*0.38F,height*0.66F,fr,(g_touch_overlay_state.pressed_buttons&omega::ds2::l3)!=0);
+        pad_button(width*0.62F,height*0.66F,fr,(g_touch_overlay_state.pressed_buttons&omega::ds2::r3)!=0);
+        // Select and Start remain centered above the face controls and light while held.
+        const bool select_down=(g_touch_overlay_state.pressed_buttons&omega::ds2::select)!=0;
+        const bool start_down=(g_touch_overlay_state.pressed_buttons&omega::ds2::start)!=0;
+        circle(width*0.44F,height*0.22F,pillh*0.8F,select_down?0.18F:0.75F,select_down?0.72F:0.84F,select_down?1.0F:0.96F,select_down?0.86F:0.32F);
+        circle(width*0.56F,height*0.22F,pillh*0.8F,start_down?0.18F:0.75F,start_down?0.72F:0.84F,start_down?1.0F:0.96F,start_down?0.86F:0.32F);
         glBindVertexArray((GLuint)old_vao); glBindBuffer(GL_ARRAY_BUFFER,(GLuint)old_array);
         glUseProgram((GLuint)old_program); glViewport(old_viewport[0],old_viewport[1],old_viewport[2],old_viewport[3]);
         glBlendEquationSeparate((GLenum)old_eq_rgb,(GLenum)old_eq_alpha);

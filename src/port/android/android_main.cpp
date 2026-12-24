@@ -201,6 +201,7 @@ std::array<AndroidTouchFinger, 10> g_android_touch_fingers{};
 
 void publish_android_touch_state() {
     omega::Ds2Pad pad{};
+    omega::gfx::TouchOverlayState overlay{};
     bool axes_active = false;
     const auto axis = [](float delta, float radius) {
         const float v = std::max(-1.0F, std::min(1.0F, delta / radius));
@@ -210,6 +211,7 @@ void publish_android_touch_state() {
         if (finger.id < 0) continue;
         if (finger.button) {
             pad.held |= finger.button;
+            overlay.pressed_buttons |= finger.button;
             if (finger.pressure < pad.pressure.size()) pad.pressure[finger.pressure] = 0xff;
         }
         if (finger.role == TouchRole::left_stick || finger.role == TouchRole::right_stick) {
@@ -217,11 +219,21 @@ void publish_android_touch_state() {
             const float radius = std::max(1.0F, finger.radius);
             const auto x = axis(finger.x - finger.start_x, radius);
             const auto y = axis(finger.y - finger.start_y, radius);
-            if (finger.role == TouchRole::left_stick) { pad.left_x = x; pad.left_y = y; }
-            else { pad.right_x = x; pad.right_y = y; }
+            if (finger.role == TouchRole::left_stick) {
+                pad.left_x = x; pad.left_y = y;
+                overlay.left_stick_active = true;
+                overlay.left_x = std::max(-1.0F,std::min(1.0F,(finger.x-finger.start_x)/radius));
+                overlay.left_y = std::max(-1.0F,std::min(1.0F,(finger.y-finger.start_y)/radius));
+            } else {
+                pad.right_x = x; pad.right_y = y;
+                overlay.right_stick_active = true;
+                overlay.right_x = std::max(-1.0F,std::min(1.0F,(finger.x-finger.start_x)/radius));
+                overlay.right_y = std::max(-1.0F,std::min(1.0F,(finger.y-finger.start_y)/radius));
+            }
         }
     }
     omega::set_android_virtual_gamepad_state(pad, axes_active);
+    omega::gfx::set_android_touch_overlay_state(overlay);
 }
 void release_android_touch() {
     for (auto& finger : g_android_touch_fingers) finger = {};
