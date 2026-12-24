@@ -457,6 +457,24 @@ GLuint create_particle_sprite_program() {
 }
 
 namespace {
+constexpr char particle_copy_fragment_source[] = R"glsl(#version 300 es
+precision highp float;
+in highp vec2 vUv;
+uniform sampler2D imageTexture;
+layout(location=0) out vec4 fragmentColor;
+void main() {
+    // The original PS2 copy pass uses DECAL with TCC disabled: preserve the
+    // frame RGB and write opaque alpha (0x80 in the PS2 framebuffer).
+    fragmentColor = vec4(texture(imageTexture, vUv).rgb, 1.0);
+}
+)glsl";
+}
+
+GLuint create_particle_copy_program() {
+    return link_program(particle_vertex_source, particle_copy_fragment_source, "particle-copy");
+}
+
+namespace {
 constexpr char particle_haze_vertex_source[] = R"glsl(#version 300 es
 precision highp float;
 layout(location=0) in vec3 position;
