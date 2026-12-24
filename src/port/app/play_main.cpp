@@ -17203,6 +17203,12 @@ std::set<std::uint32_t> lan_joiner_authored;   // 134lt9: the joiner's authored 
             });
         };
         while(running){
+#ifdef OMEGA_ANDROID
+            // The frontend has its own looper pump, but gameplay owns a separate
+            // frame loop. Dispatch Android touch, controller and lifecycle events
+            // here before sampling the pad and keyboard for this frame.
+            window.pump_events();
+#endif
             MSG message{};
             while(PeekMessageW(&message,nullptr,0,0,PM_REMOVE)){if(message.message==WM_QUIT){running=false;break;}
                 TranslateMessage(&message);DispatchMessageW(&message);}
