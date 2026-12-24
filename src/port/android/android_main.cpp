@@ -508,9 +508,18 @@ extern "C" void android_main(struct android_app* app) {
                         };
                         omega::set_android_window_display(std::move(window_display));
 
-                        std::vector<std::wstring> arguments{
-                            L"omega-strain", L"--iso", fs::path(iso).wstring(), L"--frontend"
-                        };
+                        // Reuse the same complete, tested argument synthesis as the desktop
+                        // launcher. The play host requires graph, tuning, and player-part data
+                        // in addition to the ISO; passing only --iso/--frontend exits before
+                        // the front end can render. Hidden suppresses --audio-out because the
+                        // Android audio backend is not implemented yet.
+                        omega::launcher::Options launch_options;
+                        launch_options.iso = fs::path(iso);
+                        launch_options.hidden = true;
+                        const auto play_arguments = omega::launcher::play_arguments(
+                            fs::path(iso), files, launch_options);
+                        std::vector<std::wstring> arguments{L"omega-strain"};
+                        arguments.insert(arguments.end(), play_arguments.begin(), play_arguments.end());
                         std::vector<wchar_t*> argv;
                         argv.reserve(arguments.size());
                         for (auto& argument : arguments) argv.push_back(argument.data());
