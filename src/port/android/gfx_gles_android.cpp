@@ -480,7 +480,8 @@ public:
 
     void write(const Buffer& resource, const void* data, std::size_t bytes, const char* label) override {
         const auto& b = static_cast<const GlesBuffer&>(resource);
-        const GLenum target = (b.desc().bind & bind_indices) ? GL_ELEMENT_ARRAY_BUFFER : GL_ARRAY_BUFFER;
+        const GLenum target = (b.desc().bind & bind_constants) ? GL_UNIFORM_BUFFER :
+                              (b.desc().bind & bind_indices) ? GL_ELEMENT_ARRAY_BUFFER : GL_ARRAY_BUFFER;
         glBindBuffer(target, b.id);
         glBufferSubData(target, 0, static_cast<GLsizeiptr>(bytes), data);
         check_gl(label ? label : "write buffer");
