@@ -64,7 +64,7 @@ void main() {
 
     vColor = color;
     vGore = gore;
-    gl_Position = clipPosition;
+    gl_Position = vec4(clipPosition.xy, 2.0 * clipPosition.z - clipPosition.w, clipPosition.w);
 }
 )glsl";
 
@@ -218,7 +218,7 @@ void main() {
     vec4 offset = Shadow[5];
     gl_Position = vec4((2.0 * offset.x - 1.0) * X.w + 2.0 * scale.x * X.x,
                        (1.0 - 2.0 * offset.y) * X.w - 2.0 * scale.y * X.y,
-                       0.5 * X.w, X.w);
+                       0.0, X.w);
     vUv = uv;
     vColor = color;
 }
@@ -269,7 +269,7 @@ void main() {
     vIntensityW = intensity * clipPosition.w;
     vW = clipPosition.w;
     vNormal = normal;
-    gl_Position = clipPosition;
+    gl_Position = vec4(clipPosition.xy, 2.0 * clipPosition.z - clipPosition.w, clipPosition.w);
 }
 )glsl";
 
@@ -402,7 +402,7 @@ layout(location=2) in vec4 colour;
 out highp vec2 vUv;
 out highp vec4 vColour;
 void main() {
-    gl_Position = vec4(position, 1.0);
+    gl_Position = vec4(position.xy, 2.0 * position.z - 1.0, 1.0);
     vUv = uv;
     vColour = colour;
 }
@@ -429,7 +429,7 @@ layout(location=2) in vec4 colour;
 out vec2 vUv;
 out vec4 vColour;
 void main() {
-    gl_Position = position;
+    gl_Position = vec4(position.xy, 2.0 * position.z - position.w, position.w);
     vUv = uv;
     vColour = colour;
 }
@@ -485,7 +485,7 @@ out highp vec2 vUv;
 out highp vec2 vSt;
 out highp vec4 vColour;
 void main() {
-    gl_Position = vec4(position, 1.0);
+    gl_Position = vec4(position.xy, 2.0 * position.z - 1.0, 1.0);
     vUv = uv;
     vSt = st;
     vColour = colour;
@@ -532,7 +532,7 @@ out highp vec2 vUv;
 out highp vec4 vColour;
 out highp vec4 vParams;
 void main() {
-    gl_Position = position;
+    gl_Position = vec4(position.xy, 2.0 * position.z - position.w, position.w);
     vUv = uv;
     vColour = colour;
     vParams = params;
@@ -616,7 +616,8 @@ layout(location = 3) in vec2 depth;
 out highp vec2 vUv;
 out highp vec4 vColour;
 void main() {
-    gl_Position = vec4(position.x / 320.0, position.y / 224.0, depth.x, depth.y);
+    gl_Position = vec4(position.x / 320.0, position.y / 224.0,
+                        2.0 * depth.x - depth.y, depth.y);
     vUv = uv;
     vColour = colour;
 }
