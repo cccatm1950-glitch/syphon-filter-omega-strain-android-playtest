@@ -91,10 +91,15 @@ vec4 omegaBlend(vec4 c, vec4 multiplier) {
 }
 
 void main() {
-    // Temporary renderer isolation probe: bypass texture sampling, alpha tests,
-    // lighting, fog and blend emulation. If the world appears magenta, vertex
-    // transforms and depth are working and the normal fragment path is at fault.
-    fragmentColor = vec4(1.0, 0.0, 1.0, 1.0);
+    // Temporary texture-path isolation probe: sample the bound surface texture
+    // when enabled, otherwise use the vertex colour. Force opaque output and
+    // bypass alpha tests, lighting, fog and blend emulation so texture/UV
+    // correctness can be checked independently.
+    vec4 probeColor = vColor;
+    if (Scene[4].x > 0.5) {
+        probeColor = texture(surfaceTexture, vUv);
+    }
+    fragmentColor = vec4(probeColor.rgb, 1.0);
     return;
 
     vec4 options = Scene[4];
