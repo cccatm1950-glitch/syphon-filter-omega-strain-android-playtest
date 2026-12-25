@@ -91,6 +91,12 @@ vec4 omegaBlend(vec4 c, vec4 multiplier) {
 }
 
 void main() {
+    // Temporary renderer isolation probe: bypass texture sampling, alpha tests,
+    // lighting, fog and blend emulation. If the world appears magenta, vertex
+    // transforms and depth are working and the normal fragment path is at fault.
+    fragmentColor = vec4(1.0, 0.0, 1.0, 1.0);
+    return;
+
     vec4 options = Scene[4];
     vec4 alphaTest = Scene[7];
     vec4 fogColour = Scene[9];
