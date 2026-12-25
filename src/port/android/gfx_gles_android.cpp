@@ -13,6 +13,7 @@
 #include <memory>
 #include <mutex>
 #include <android/log.h>
+#include <iostream>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -622,12 +623,11 @@ public:
                     (b.desc().bind & bind_constants) && c.c == 0 && c.b >= sizeof(float) * 16) {
                     float matrix[16]{};
                     std::memcpy(matrix, list.arena(c.a), sizeof matrix);
-                    __android_log_print(ANDROID_LOG_INFO, "OmegaGLES",
-                        "Scene matrix probe: [%g,%g,%g,%g] [%g,%g,%g,%g] [%g,%g,%g,%g] [%g,%g,%g,%g]",
-                        matrix[0], matrix[1], matrix[2], matrix[3],
-                        matrix[4], matrix[5], matrix[6], matrix[7],
-                        matrix[8], matrix[9], matrix[10], matrix[11],
-                        matrix[12], matrix[13], matrix[14], matrix[15]);
+                    std::cout << "Android GLES: Scene matrix probe: ["
+                              << matrix[0] << "," << matrix[1] << "," << matrix[2] << "," << matrix[3] << "] ["
+                              << matrix[4] << "," << matrix[5] << "," << matrix[6] << "," << matrix[7] << "] ["
+                              << matrix[8] << "," << matrix[9] << "," << matrix[10] << "," << matrix[11] << "] ["
+                              << matrix[12] << "," << matrix[13] << "," << matrix[14] << "," << matrix[15] << "]\n";
                     scene_matrix_logged = true;
                 }
                 glBufferSubData(target, c.c, c.b, list.arena(c.a));
@@ -797,14 +797,15 @@ public:
             glGetIntegeri_v(GL_UNIFORM_BUFFER_BINDING, 0, &ubo0);
             glGetBooleanv(GL_DEPTH_WRITEMASK, &depth_write);
             glGetBooleanv(GL_COLOR_WRITEMASK, colour_mask);
-            __android_log_print(ANDROID_LOG_INFO, "OmegaGLES",
-                "Scene draw probe #%u: draws=%u indices=%llu fbo=%d viewport=%d,%d %dx%d depth=%d depthFunc=%d depthWrite=%d colourMask=%d%d%d%d program=%d ubo0=%d",
-                scene_probe_count + 1, scene_draw_calls,
-                static_cast<unsigned long long>(scene_indices), framebuffer,
-                viewport[0], viewport[1], viewport[2], viewport[3],
-                glIsEnabled(GL_DEPTH_TEST) == GL_TRUE, depth_func, depth_write == GL_TRUE,
-                colour_mask[0] == GL_TRUE, colour_mask[1] == GL_TRUE,
-                colour_mask[2] == GL_TRUE, colour_mask[3] == GL_TRUE, program, ubo0);
+            std::cout << "Android GLES: Scene draw probe #" << scene_probe_count + 1
+                      << ": draws=" << scene_draw_calls << " indices=" << scene_indices
+                      << " fbo=" << framebuffer << " viewport=" << viewport[0] << "," << viewport[1]
+                      << " " << viewport[2] << "x" << viewport[3]
+                      << " depth=" << (glIsEnabled(GL_DEPTH_TEST) == GL_TRUE)
+                      << " depthFunc=" << depth_func << " depthWrite=" << (depth_write == GL_TRUE)
+                      << " colourMask=" << (colour_mask[0] == GL_TRUE) << (colour_mask[1] == GL_TRUE)
+                      << (colour_mask[2] == GL_TRUE) << (colour_mask[3] == GL_TRUE)
+                      << " program=" << program << " ubo0=" << ubo0 << "\n";
             ++scene_probe_count;
         }
         list.clear();
