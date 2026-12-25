@@ -308,6 +308,10 @@ public:
     }
 
     void submit(CommandList& list) override {
+        unsigned scene_draw_calls = 0;
+        std::uint64_t scene_indices = 0;
+        static unsigned scene_probe_count = 0;
+        static bool scene_matrix_logged = false;
         for (const Command& c : list.commands()) {
             switch (c.op) {
             case Command::Op::set_targets: {
@@ -614,6 +618,18 @@ public:
                 const GLenum target = (b.desc().bind & bind_constants) ? GL_UNIFORM_BUFFER :
                                       (b.desc().bind & bind_indices) ? GL_ELEMENT_ARRAY_BUFFER : GL_ARRAY_BUFFER;
                 glBindBuffer(target, b.id);
+                if (!scene_matrix_logged && current_program_ == Program::scene_model &&
+                    (b.desc().bind & bind_constants) && c.c == 0 && c.b >= sizeof(float) * 16) {
+                    float matrix[16]{};
+                    std::memcpy(matrix, list.arena(c.a), sizeof matrix);
+                    __android_log_print(ANDROID_LOG_INFO, "OmegaGLES",
+                        "Scene matrix probe: [%g,%g,%g,%g] [%g,%g,%g,%g] [%g,%g,%g,%g] [%g,%g,%g,%g]",
+                        matrix[0], matrix[1], matrix[2], matrix[3],
+                        matrix[4], matrix[5], matrix[6], matrix[7],
+                        matrix[8], matrix[9], matrix[10], matrix[11],
+                        matrix[12], matrix[13], matrix[14], matrix[15]);
+                    scene_matrix_logged = true;
+                }
                 glBufferSubData(target, c.c, c.b, list.arena(c.a));
                 break;
             }
@@ -634,8 +650,14 @@ public:
                 break;
             }
             case Command::Op::draw: glDrawArrays(GL_TRIANGLES, c.b, c.a); break;
-            case Command::Op::draw_indexed: glDrawElements(GL_TRIANGLES, c.a, GL_UNSIGNED_INT,
-                                                            reinterpret_cast<const void*>(static_cast<std::uintptr_t>(c.b) * sizeof(std::uint32_t))); break;
+            case Command::Op::draw_indexed:
+                if (current_program_ == Program::scene_model) {
+                    ++scene_draw_calls;
+                    scene_indices += c.a;
+                }
+                glDrawElements(GL_TRIANGLES, c.a, GL_UNSIGNED_INT,
+                               reinterpret_cast<const void*>(static_cast<std::uintptr_t>(c.b) * sizeof(std::uint32_t)));
+                break;
             case Command::Op::copy:
             case Command::Op::copy_region: {
                 const auto& destination = texture(c.objects[0]);
@@ -764,6 +786,26 @@ public:
                 break;
             }
             check_gl("submit command list");
+        }
+        if (scene_draw_calls && scene_probe_count < 8) {
+            GLint framebuffer = 0, viewport[4]{}, depth_func = 0, program = 0, ubo0 = 0;
+            GLboolean depth_write = GL_FALSE, colour_mask[4]{};
+            glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &framebuffer);
+            glGetIntegerv(GL_VIEWPORT, viewport);
+            glGetIntegerv(GL_DEPTH_FUNC, &depth_func);
+            glGetIntegerv(GL_CURRENT_PROGRAM, &program);
+            glGetIntegeri_v(GL_UNIFORM_BUFFER_BINDING, 0, &ubo0);
+            glGetBooleanv(GL_DEPTH_WRITEMASK, &depth_write);
+            glGetBooleanv(GL_COLOR_WRITEMASK, colour_mask);
+            __android_log_print(ANDROID_LOG_INFO, "OmegaGLES",
+                "Scene draw probe #%u: draws=%u indices=%llu fbo=%d viewport=%d,%d %dx%d depth=%d depthFunc=%d depthWrite=%d colourMask=%d%d%d%d program=%d ubo0=%d",
+                scene_probe_count + 1, scene_draw_calls,
+                static_cast<unsigned long long>(scene_indices), framebuffer,
+                viewport[0], viewport[1], viewport[2], viewport[3],
+                glIsEnabled(GL_DEPTH_TEST) == GL_TRUE, depth_func, depth_write == GL_TRUE,
+                colour_mask[0] == GL_TRUE, colour_mask[1] == GL_TRUE,
+                colour_mask[2] == GL_TRUE, colour_mask[3] == GL_TRUE, program, ubo0);
+            ++scene_probe_count;
         }
         list.clear();
     }
