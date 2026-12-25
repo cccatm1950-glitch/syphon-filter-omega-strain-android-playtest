@@ -369,19 +369,41 @@ public:
             case Command::Op::clear_target:
                 if (c.objects[0]) {
                     const auto& target = texture(c.objects[0]);
+                    GLint previous_framebuffer = 0;
+                    GLboolean previous_colour_mask[4]{};
+                    const GLboolean scissor_enabled = glIsEnabled(GL_SCISSOR_TEST);
+                    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &previous_framebuffer);
+                    glGetBooleanv(GL_COLOR_WRITEMASK, previous_colour_mask);
+
                     if (target.target() == GL_TEXTURE_2D_ARRAY) {
                         if (!target_framebuffer_) glGenFramebuffers(1, &target_framebuffer_);
                         glBindFramebuffer(GL_FRAMEBUFFER, target_framebuffer_);
                         glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, target.id, 0,
                                                   static_cast<GLint>(c.layers[0]));
+                        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, 0, 0);
+                        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_2D, 0, 0);
                         const GLenum draw_buffer = GL_COLOR_ATTACHMENT0;
                         glDrawBuffers(1, &draw_buffer);
                         glReadBuffer(GL_COLOR_ATTACHMENT0);
                         if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
                             throw std::runtime_error("Android GLES: incomplete texture-array clear framebuffer");
+                    } else {
+                        if (!target.framebuffer)
+                            throw std::runtime_error("Android GLES: 2D clear target has no framebuffer");
+                        glBindFramebuffer(GL_FRAMEBUFFER, target.framebuffer);
                     }
+
+                    // D3D11 ClearRenderTargetView ignores the active viewport, scissor,
+                    // and colour-write mask. Match that behaviour for every GLES target.
+                    glDisable(GL_SCISSOR_TEST);
+                    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
                     glClearColor(c.values[0], c.values[1], c.values[2], c.values[3]);
                     glClear(GL_COLOR_BUFFER_BIT);
+
+                    glColorMask(previous_colour_mask[0], previous_colour_mask[1],
+                                previous_colour_mask[2], previous_colour_mask[3]);
+                    if (scissor_enabled) glEnable(GL_SCISSOR_TEST);
+                    glBindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(previous_framebuffer));
                 }
                 break;
             case Command::Op::clear_depth: {
