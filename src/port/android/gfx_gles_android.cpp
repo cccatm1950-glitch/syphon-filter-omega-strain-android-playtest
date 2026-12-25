@@ -375,7 +375,10 @@ public:
                     glGetIntegerv(GL_FRAMEBUFFER_BINDING, &previous_framebuffer);
                     glGetBooleanv(GL_COLOR_WRITEMASK, previous_colour_mask);
 
-                    if (target.target() == GL_TEXTURE_2D_ARRAY) {
+                    if (!target.id) {
+                        // The EGL swap-chain backbuffer is framebuffer zero, not a GL texture.
+                        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+                    } else if (target.target() == GL_TEXTURE_2D_ARRAY) {
                         if (!target_framebuffer_) glGenFramebuffers(1, &target_framebuffer_);
                         glBindFramebuffer(GL_FRAMEBUFFER, target_framebuffer_);
                         glFramebufferTextureLayer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, target.id, 0,
