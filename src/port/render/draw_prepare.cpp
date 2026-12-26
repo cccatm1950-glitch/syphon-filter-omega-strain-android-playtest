@@ -372,7 +372,7 @@ void character_mesh(Mesh& mesh,const std::vector<AnimatedCharacterGeometry>& par
     // One-shot Android geometry integrity report: distinguish malformed CPU-skinned character
     // geometry from a later GLES submission/rendering fault without producing per-frame log spam.
     static std::atomic<bool> reported_geometry = false;
-    if (!reported_geometry.exchange(true, std::memory_order_relaxed) && visible) {
+    if (visible && !reported_geometry.exchange(true, std::memory_order_relaxed)) {
         std::cout << "Character geometry integrity (first world draw): parts=" << parts.size() << "\n";
         for (std::size_t part_index = 0; part_index < parts.size(); ++part_index) {
             const auto& shape = parts[part_index].mesh;
