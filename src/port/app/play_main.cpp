@@ -11828,8 +11828,24 @@ std::set<std::uint32_t> lan_joiner_authored;   // 134lt9: the joiner's authored 
                 OMEGA_ZONE_LAP(zone_lap,"load.zone_counts");
                 const auto for_good=apply_generator_load_presence(*generator_world,population,*zone_map,&generator_for_good);
                 std::cout<<"Generators present for good (no region object, 002214b0): "<<for_good<<"\n";
-                const auto start_requests=zone_tracker->update(actor_position_e0(sim),sim.component());
+                const auto start_position=actor_position_e0(sim);
+                const auto start_camera=sim.component();
+                const auto start_requests=zone_tracker->update(start_position,start_camera);
                 print_zone_requests(start_requests,*zone_map,*zone_tracker,population,sim,"at level start");
+                {
+                    const auto& z=zone_map->zones().at(zone_tracker->zone());
+                    std::size_t present_terrain=0;
+                    for(const auto& t:population.terrain)present_terrain+=zone_tracker->present(t.id);
+                    std::cout<<"Zone tracker diagnostic (level start): actor ("<<start_position[0]<<", "<<start_position[1]<<", "<<start_position[2]
+                        <<"), camera ("<<start_camera[0]<<", "<<start_camera[1]<<", "<<start_camera[2]<<"), selected "<<z.key
+                        <<" bounds ["<<z.min[0]<<", "<<z.min[1]<<", "<<z.min[2]<<"]..["<<z.max[0]<<", "<<z.max[1]<<", "<<z.max[2]
+                        <<"], "<<z.members.size()<<" listed members, "<<present_terrain<<"/"<<population.terrain.size()<<" terrain pieces present\n";
+                    std::cout<<"Zone tracker diagnostic: present terrain IDs:";
+                    for(const auto& t:population.terrain)if(zone_tracker->present(t.id))std::cout<<" "<<t.id;
+                    std::cout<<"\nZone tracker diagnostic: selected zone members:";
+                    for(const auto key:z.members)if(key)std::cout<<" "<<key;
+                    std::cout<<"\n";
+                }
                 start_light_requests=start_requests;
                 // A GOB's +2d is its zone membership's presence, +2c the script's Enable / Disable; +2e stays 0.
                 *gob_eligible=[&zone_tracker,&mission_host,&population](std::uint64_t o){
@@ -22818,7 +22834,18 @@ std::set<std::uint32_t> lan_joiner_authored;   // 134lt9: the joiner's authored 
                 if(finish_level_end())break;
                 // The render pass 00132e50 runs the zone tracker (0013d8a0) after the frame's update.
                 if(zone_tracker){
-                    auto zone_requests=zone_tracker->update(actor_position_e0(sim),sim.component());
+                    const auto previous_zone=zone_tracker->zone();
+                    const auto zone_position=actor_position_e0(sim);
+                    const auto zone_camera=sim.component();
+                    auto zone_requests=zone_tracker->update(zone_position,zone_camera);
+                    if(frame<=56||zone_tracker->zone()!=previous_zone){
+                        std::size_t present_terrain=0;
+                        for(const auto& t:population.terrain)present_terrain+=zone_tracker->present(t.id);
+                        const auto& z=zone_map->zones().at(zone_tracker->zone());
+                        std::cout<<"Zone tracker diagnostic (frame "<<frame<<"): actor ("<<zone_position[0]<<", "<<zone_position[1]<<", "<<zone_position[2]
+                            <<"), camera ("<<zone_camera[0]<<", "<<zone_camera[1]<<", "<<zone_camera[2]<<"), selected "<<z.key
+                            <<", "<<zone_requests.size()<<" requests, "<<present_terrain<<"/"<<population.terrain.size()<<" terrain pieces present\n";
+                    }
                     // 134lt18: the requests of a test teleport's early tracker run (PORT-ONLY, test_teleport) are applied here, first.
                     zone_requests.insert(zone_requests.begin(),teleport_zone_requests.begin(),teleport_zone_requests.end());
                     teleport_zone_requests.clear();
