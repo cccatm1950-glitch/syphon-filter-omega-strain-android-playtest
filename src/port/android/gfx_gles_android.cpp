@@ -447,6 +447,20 @@ public:
                     glClearBufferiv(GL_STENCIL, 0, &stencil);
                 }
 
+                // The main scene can render directly to EGL framebuffer zero.
+                // set_targets cannot attach the renderer's separate depth texture
+                // to that framebuffer, so scene draws use EGL's own depth/stencil
+                // attachment instead. Clear it too, or stale depth from an earlier
+                // frame rejects otherwise valid world and character fragments.
+                glBindFramebuffer(GL_FRAMEBUFFER, 0);
+                if (clear_depth && clear_stencil) {
+                    glClearBufferfi(GL_DEPTH_STENCIL, 0, c.values[0], stencil);
+                } else if (clear_depth) {
+                    glClearBufferfv(GL_DEPTH, 0, &c.values[0]);
+                } else if (clear_stencil) {
+                    glClearBufferiv(GL_STENCIL, 0, &stencil);
+                }
+
                 glDepthMask(previous_depth_mask);
                 glStencilMask(static_cast<GLuint>(previous_stencil_mask));
                 if (scissor_enabled) glEnable(GL_SCISSOR_TEST);
