@@ -686,7 +686,7 @@ void SceneRenderer::draw(const OrbitCamera& camera, const SceneOptions& options)
     l.set_vertex_buffer(vertices_.get(), sizeof(MeshVertex));
     l.set_index_buffer(indices_.get());
     l.set_raster(options.wireframe ? wire_.get() : solid_.get());
-    l.set_depth(depth_disabled_.get());  // Temporary diagnostic: isolate scene visibility from depth rejection.
+    l.set_depth(depth_enabled_.get());
     l.set_blend(blend_.get());
     l.set_sampler(0, sampler_.get());
     if (shadows_)
@@ -701,7 +701,7 @@ void SceneRenderer::draw(const OrbitCamera& camera, const SceneOptions& options)
     const SkinBuffers* skin_bound = nullptr;
     const gfx::Buffer* skin_constants_bound = nullptr;
     // The plan item's depth (SceneDrawItem::no_depth: TEST ZTST ALWAYS with the z write masked).
-    const gfx::DepthState* main_depth = depth_disabled_.get();  // Temporary diagnostic: disable depth for scene draws.
+    const gfx::DepthState* main_depth = depth_enabled_.get();
     const gfx::DepthState* fb_depth = depth_test_only_.get();
     const auto main_state = [&] {
         data.options = {options.textured ? 1.0F : 0.0F, 0, options.vertex_lighting ? 1.0F : 0.0F, 0};
