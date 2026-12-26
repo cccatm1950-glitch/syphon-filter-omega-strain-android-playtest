@@ -33,14 +33,10 @@ void main() {
     vec4 fogColour = Scene[9];
     vec4 fogTerms = Scene[10];
 
-    // Temporary matrix-orientation diagnostic: compare the transposed
-    // interpretation of the same 4x4 scene constants against the D3D row-vector path.
-    vec4 modelPosition = vec4(position, 1.0);
-    vec4 clipPosition = vec4(
-        dot(modelPosition, Scene[0]),
-        dot(modelPosition, Scene[1]),
-        dot(modelPosition, Scene[2]),
-        dot(modelPosition, Scene[3]));
+    vec4 clipPosition =
+        position.x * Scene[0] +
+        position.y * Scene[1] +
+        position.z * Scene[2] + Scene[3];
 
     float fogFactor = 255.0;
     if (fogColour.w > 0.5) {
@@ -95,12 +91,6 @@ vec4 omegaBlend(vec4 c, vec4 multiplier) {
 }
 
 void main() {
-    // Temporary vertex-colour isolation probe: bypass texture sampling,
-    // alpha tests, lighting, fog and blend emulation. If scene geometry is
-    // visible here, the remaining failure is in the texture path.
-    fragmentColor = vec4(vColor.rgb, 1.0);
-    return;
-
     vec4 options = Scene[4];
     vec4 alphaTest = Scene[7];
     vec4 fogColour = Scene[9];
