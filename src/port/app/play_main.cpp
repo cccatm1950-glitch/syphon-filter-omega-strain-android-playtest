@@ -19783,7 +19783,6 @@ std::set<std::uint32_t> lan_joiner_authored;   // 134lt9: the joiner's authored 
                             <<" (actor slot "<<notice.actor<<") at frame "<<frame<<(handled?": script handler":": no script handler")<<"\n";
                     }
                 }
-                actor_batch.deliver_through(std::numeric_limits<std::uint64_t>::max());
                 };
                 // Hold the pathed snapshot while the other local families take
                 // theirs and deliver. Lift/NI-generated door messages stay pending.
@@ -20068,6 +20067,9 @@ std::set<std::uint32_t> lan_joiner_authored;   // 134lt9: the joiner's authored 
                     }
                     combat_session->begin_frame(combat_input);
                 }
+                // ActorWorld delivery belongs after CombatPlaySession::begin_frame:
+                // backpack receiver 00254600 reads the live pickup/menu input for this frame.
+                actor_batch.deliver_through(std::numeric_limits<std::uint64_t>::max());
                 // Checkpoint 132pw3 (port-only, research/COOP.md "Up to 3 CPU partners"): the driver below runs once per partner, with
                 // that partner's state swapped in (coop_swap). Partner k's follow goal keeps clear of the lower-numbered partners'
                 // places, follow goals and route points (CoopFollowConfig::avoid), so the partners spread out behind the player.
