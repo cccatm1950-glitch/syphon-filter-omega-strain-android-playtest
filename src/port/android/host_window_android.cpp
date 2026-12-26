@@ -1,4 +1,5 @@
 #include "host_window.hpp"
+#include "android_input.hpp"
 #include "frame_fit.hpp"
 #include <iostream>
 #include <stdexcept>
@@ -27,9 +28,11 @@ HostWindow::HostWindow(const HostWindowOptions&) {
     presented_ = g_display->presented;
     pump_events_ = g_display->pump_events;
     swap_description_ = "Android EGL surface " + std::to_string(width_) + "x" + std::to_string(height_);
+    set_android_active_host(this);
 }
 
 HostWindow::~HostWindow() {
+    set_android_active_host(nullptr);
     if (log_shutdown_) std::cout << "Host window (Android): released after " << presents_ << " presents\n";
 }
 
@@ -43,6 +46,10 @@ PresentResult HostWindow::present(unsigned sync_interval) {
     gfx_swap_->present(sync_interval, "present");
     ++presents_;
     if (presented_) presented_();
+    // The frontend pumps Android's looper in its own frame loop. Gameplay uses
+    // the same HostWindow but has a separate loop, so pump here as well; without
+    // this, Android touch/gamepad events stop being dispatched after hand-off.
+    if (pump_events_) pump_events_();
     return PresentResult::ok;
 }
 

@@ -17,7 +17,7 @@ layout(location = 2) in vec2 uv;
 layout(location = 3) in vec4 color;
 layout(location = 4) in vec3 gore;
 
-uniform vec4 Scene[11];
+layout(std140) uniform SceneBlock { vec4 Scene[11]; };
 
 out highp vec3 vNormal;
 out highp vec2 vUv;
@@ -64,7 +64,7 @@ void main() {
 
     vColor = color;
     vGore = gore;
-    gl_Position = clipPosition;
+    gl_Position = vec4(clipPosition.xy, 2.0 * clipPosition.z - clipPosition.w, clipPosition.w);
 }
 )glsl";
 
@@ -78,7 +78,7 @@ in highp vec3 vGore;
 in highp vec2 vFog;
 
 uniform sampler2D surfaceTexture;
-uniform vec4 Scene[11];
+layout(std140) uniform SceneBlock { vec4 Scene[11]; };
 uniform vec4 omegaBlendMul;
 
 layout(location = 0) out vec4 fragmentColor;
@@ -201,6 +201,148 @@ GLuint compile_shader(GLenum type, const char* source, const char* label, const 
     return shader;
 }
 
+constexpr char shadow_buffer_vertex_source[] = R"glsl(#version 300 es
+precision highp float;
+layout(location=0) in vec3 position;
+layout(location=1) in vec3 normal;
+layout(location=2) in vec2 uv;
+layout(location=3) in vec4 color;
+layout(location=4) in vec3 gore;
+layout(std140) uniform ShadowBlock { vec4 Shadow[8]; };
+out highp vec2 vUv;
+out highp vec4 vColor;
+void main() {
+    vec4 X = position.x * Shadow[0] + position.y * Shadow[1] +
+             position.z * Shadow[2] + Shadow[3];
+    vec4 scale = Shadow[4];
+    vec4 offset = Shadow[5];
+    gl_Position = vec4((2.0 * offset.x - 1.0) * X.w + 2.0 * scale.x * X.x,
+                       (1.0 - 2.0 * offset.y) * X.w - 2.0 * scale.y * X.y,
+                       0.0, X.w);
+    vUv = uv;
+    vColor = color;
+}
+)glsl";
+
+constexpr char shadow_buffer_fragment_source[] = R"glsl(#version 300 es
+precision highp float;
+in highp vec2 vUv;
+in highp vec4 vColor;
+uniform sampler2D surfaceTexture;
+layout(std140) uniform ShadowBlock { vec4 Shadow[8]; };
+layout(location=0) out vec4 fragmentColor;
+void main() {
+    vec4 params = Shadow[7];
+    if (params.y < 1.5) {
+        fragmentColor = vec4(params.xxx, 128.0 / 255.0);
+        return;
+    }
+    vec4 color = vColor;
+    if (params.w > 0.5) color *= texture(surfaceTexture, vUv);
+    fragmentColor = vec4(clamp(color.rgb, 0.0, 1.0),
+                         clamp(color.a, 0.0, 1.0) * 128.0 / 255.0);
+}
+)glsl";
+
+constexpr char shadow_receiver_vertex_source[] = R"glsl(#version 300 es
+precision highp float;
+layout(location=0) in vec3 position;
+layout(location=1) in vec3 normal;
+layout(location=2) in vec2 uv;
+layout(location=3) in vec4 color;
+layout(location=4) in vec3 gore;
+layout(std140) uniform SceneBlock { vec4 Scene[11]; };
+layout(std140) uniform ShadowBlock { vec4 Shadow[8]; };
+out highp vec4 vX;
+out highp float vIntensityW;
+out highp float vW;
+out highp vec3 vNormal;
+void main() {
+    vec4 clipPosition = position.x * Scene[0] + position.y * Scene[1] +
+                        position.z * Scene[2] + Scene[3];
+    vX = position.x * Shadow[0] + position.y * Shadow[1] +
+         position.z * Shadow[2] + Shadow[3];
+    vec4 scale = Shadow[4];
+    vec4 offset = Shadow[5];
+    vec4 params = Shadow[7];
+    float intensity = params.y > 2.5 ? trunc(offset.z) : trunc(offset.z + scale.z * vX.z / vX.w);
+    vIntensityW = intensity * clipPosition.w;
+    vW = clipPosition.w;
+    vNormal = normal;
+    gl_Position = vec4(clipPosition.xy, 2.0 * clipPosition.z - clipPosition.w, clipPosition.w);
+}
+)glsl";
+
+constexpr char shadow_receiver_fragment_source[] = R"glsl(#version 300 es
+precision highp float;
+in highp vec4 vX;
+in highp float vIntensityW;
+in highp float vW;
+in highp vec3 vNormal;
+uniform sampler2DArray shadowBuffers;
+uniform sampler2D projectorTexture;
+layout(std140) uniform ShadowBlock { vec4 Shadow[8]; };
+layout(location=0) out vec4 fragmentColor;
+void main() {
+    vec4 scale = Shadow[4];
+    vec4 offset = Shadow[5];
+    vec4 facing = Shadow[6];
+    vec4 params = Shadow[7];
+    if (any(greaterThan(abs(vX.xyz), vec3(abs(vX.w))))) discard;
+    if (dot(facing.xyz, vNormal) >= 0.0) discard;
+    float inputIntensity = vIntensityW / vW;
+    vec2 uv = offset.xy + scale.xy * vX.xy / vX.w;
+    if (params.y > 2.5) {
+        vec4 t = round(texture(projectorTexture, uv) * 255.0);
+        float raw = params.w > 0.5 ? t.a : (t.a >= 254.5 ? 128.0 : floor(t.a / 2.0));
+        float a3 = floor(raw * floor(inputIntensity) / 128.0);
+        if (a3 <= 0.0) discard;
+        fragmentColor = vec4(floor(t.rgb * a3 / 128.0) / 255.0, 0.0);
+        return;
+    }
+    float layer = clamp(round(params.z), 0.0, 31.0);
+    vec4 texel = round(texture(shadowBuffers, vec3(uv, layer)) * 255.0);
+    float intensity = floor(inputIntensity);
+    float alpha = floor(texel.a * intensity / 128.0);
+    if (alpha <= 0.0) discard;
+    if (params.y < 1.5) {
+        fragmentColor = vec4(floor(texel.rgb * intensity / 128.0) / 255.0, 0.0);
+        return;
+    }
+    fragmentColor = vec4(texel.rgb / 255.0, min(alpha / 128.0, 1.0));
+}
+)glsl";
+
+GLuint link_program(const char* vertex_source, const char* fragment_source, const char* label) {
+    const std::string vertex_label = std::string(label) + " vertex shader";
+    const GLuint vertex = compile_shader(GL_VERTEX_SHADER, vertex_source, vertex_label.c_str());
+    GLuint fragment = 0;
+    GLuint program = 0;
+    try {
+        const std::string fragment_label = std::string(label) + " fragment shader";
+        fragment = compile_shader(GL_FRAGMENT_SHADER, fragment_source, fragment_label.c_str());
+        program = glCreateProgram();
+        if (!program) throw std::runtime_error(std::string("GLES could not create ") + label + " program");
+        glAttachShader(program, vertex);
+        glAttachShader(program, fragment);
+        glLinkProgram(program);
+        GLint linked = GL_FALSE;
+        glGetProgramiv(program, GL_LINK_STATUS, &linked);
+        if (linked != GL_TRUE)
+            throw std::runtime_error(std::string("GLES ") + label + " program link failed: " + program_log(program));
+        glDetachShader(program, vertex);
+        glDetachShader(program, fragment);
+        glDeleteShader(vertex);
+        glDeleteShader(fragment);
+        return program;
+    } catch (...) {
+        if (program) glDeleteProgram(program);
+        if (fragment) glDeleteShader(fragment);
+        glDeleteShader(vertex);
+        throw;
+    }
+}
+
 }  // namespace
 
 GLuint create_scene_model_program(SceneAlphaVariant variant) {
@@ -242,6 +384,228 @@ GLuint create_scene_model_program(SceneAlphaVariant variant) {
     }
 }
 
+GLuint create_shadow_buffer_program() {
+    return link_program(shadow_buffer_vertex_source, shadow_buffer_fragment_source, "shadow-buffer");
+}
+
+GLuint create_shadow_receiver_program() {
+    return link_program(shadow_receiver_vertex_source, shadow_receiver_fragment_source, "shadow-receiver");
+}
+
+
+namespace {
+constexpr char particle_vertex_source[] = R"glsl(#version 300 es
+precision highp float;
+layout(location=0) in vec3 position;
+layout(location=1) in vec2 uv;
+layout(location=2) in vec4 colour;
+out highp vec2 vUv;
+out highp vec4 vColour;
+void main() {
+    gl_Position = vec4(position.xy, 2.0 * position.z - 1.0, 1.0);
+    vUv = uv;
+    vColour = colour;
+}
+)glsl";
+constexpr char particle_fragment_source[] = R"glsl(#version 300 es
+precision highp float;
+in highp vec2 vUv;
+in highp vec4 vColour;
+uniform sampler2D imageTexture;
+layout(location=0) out vec4 fragmentColor;
+void main() {
+    vec4 texel = texture(imageTexture, vUv);
+    if (texel.a * 255.0 * vColour.a < 2.0) discard;
+    fragmentColor = clamp(texel * vColour, 0.0, 1.0);
+}
+)glsl";
+}
+
+constexpr char particle_clip_vertex_source[] = R"glsl(#version 300 es
+precision highp float;
+layout(location=0) in vec4 position;
+layout(location=1) in vec2 uv;
+layout(location=2) in vec4 colour;
+out vec2 vUv;
+out vec4 vColour;
+void main() {
+    gl_Position = vec4(position.xy, 2.0 * position.z - position.w, position.w);
+    vUv = uv;
+    vColour = colour;
+}
+)glsl";
+
+constexpr char particle_clip_fragment_source[] = R"glsl(#version 300 es
+precision mediump float;
+uniform sampler2D imageTexture;
+in vec2 vUv;
+in vec4 vColour;
+out vec4 fragColor;
+void main() {
+    vec4 texel = texture(imageTexture, vUv);
+    if (texel.a * 255.0 * vColour.a < 2.0) discard;
+    fragColor = clamp(texel * vColour, 0.0, 1.0);
+}
+)glsl";
+
+GLuint create_particle_clip_program() {
+    return link_program(particle_clip_vertex_source, particle_clip_fragment_source, "particle-clip");
+}
+
+GLuint create_particle_sprite_program() {
+    return link_program(particle_vertex_source, particle_fragment_source, "particle-sprite");
+}
+
+namespace {
+constexpr char particle_copy_fragment_source[] = R"glsl(#version 300 es
+precision highp float;
+in highp vec2 vUv;
+uniform sampler2D imageTexture;
+layout(location=0) out vec4 fragmentColor;
+void main() {
+    // The original PS2 copy pass uses DECAL with TCC disabled: preserve the
+    // frame RGB and write opaque alpha (0x80 in the PS2 framebuffer).
+    fragmentColor = vec4(texture(imageTexture, vUv).rgb, 1.0);
+}
+)glsl";
+}
+
+GLuint create_particle_copy_program() {
+    return link_program(particle_vertex_source, particle_copy_fragment_source, "particle-copy");
+}
+
+namespace {
+constexpr char particle_haze_vertex_source[] = R"glsl(#version 300 es
+precision highp float;
+layout(location=0) in vec3 position;
+layout(location=1) in vec2 uv;
+layout(location=2) in vec2 st;
+layout(location=3) in vec4 colour;
+out highp vec2 vUv;
+out highp vec2 vSt;
+out highp vec4 vColour;
+void main() {
+    gl_Position = vec4(position.xy, 2.0 * position.z - 1.0, 1.0);
+    vUv = uv;
+    vSt = st;
+    vColour = colour;
+}
+)glsl";
+constexpr char particle_haze_fragment_source[] = R"glsl(#version 300 es
+precision highp float;
+precision highp int;
+in highp vec2 vUv;
+in highp vec2 vSt;
+in highp vec4 vColour;
+uniform sampler2D imageTexture;
+uniform sampler2D screenFxTexture;
+uniform sampler2D frameCopyTexture;
+layout(location=0) out vec4 fragmentColor;
+layout(location=1) out float frameAlpha;
+void main() {
+    float ad = min(floor(texture(imageTexture, vUv).a * 255.0 / 2.0 * vColour.a), 255.0);
+    frameAlpha = ad / 255.0;
+    vec4 fx = texture(screenFxTexture, vSt);
+    ivec2 pixel = ivec2(gl_FragCoord.xy);
+    vec3 cd = round(texelFetch(frameCopyTexture, pixel, 0).rgb * 255.0);
+    if (fx.a * 128.0 * vColour.a < 1.0) {
+        fragmentColor = vec4(cd / 255.0, 0.0);
+        return;
+    }
+    vec3 cs = min(floor(fx.rgb * 255.0 * vColour.rgb + 1.0 / 512.0), 255.0);
+    fragmentColor = vec4(clamp(floor((cs - cd) * ad / 128.0) + cd, 0.0, 255.0) / 255.0, 0.0);
+}
+)glsl";
+}
+GLuint create_particle_haze_program() {
+    return link_program(particle_haze_vertex_source, particle_haze_fragment_source, "particle-haze");
+}
+
+namespace {
+constexpr char corona_vertex_source[] = R"glsl(#version 300 es
+precision highp float;
+layout(location=0) in vec4 position;
+layout(location=1) in vec2 uv;
+layout(location=2) in vec4 colour;
+layout(location=3) in vec4 params;
+out highp vec2 vUv;
+out highp vec4 vColour;
+out highp vec4 vParams;
+void main() {
+    gl_Position = vec4(position.xy, 2.0 * position.z - position.w, position.w);
+    vUv = uv;
+    vColour = colour;
+    vParams = params;
+}
+)glsl";
+constexpr char corona_probe_fragment_source[] = R"glsl(#version 300 es
+precision highp float;
+in highp vec4 vColour;
+layout(location=0) out float fragmentColor;
+void main() { fragmentColor = vColour.a; }
+)glsl";
+constexpr char corona_reduce_fragment_source[] = R"glsl(#version 300 es
+precision highp float;
+in highp vec4 vParams;
+uniform sampler2D imageTexture;
+uniform sampler2D imageSamplerTexture;
+layout(location=0) out float fragmentColor;
+float sample32(vec4 p, int x, int y) {
+    return floor(texture(imageTexture, p.xy + p.zw * vec2(float(x), float(y))).r * 255.0 + 1.0/512.0);
+}
+void main() {
+    vec4 p = vParams;
+    float s2 = 0.0;
+    for (int a=0;a<4;++a) {
+        float s4=0.0;
+        for (int b=0;b<4;++b) {
+            float s8=0.0;
+            for (int c=0;c<4;++c) {
+                float s16=0.0;
+                for (int d=0;d<4;++d) {
+                    int x=(((a&1)*2+(b&1))*2+(c&1))*2+(d&1);
+                    int y=(((a>>1)*2+(b>>1))*2+(c>>1))*2+(d>>1);
+                    float s32=0.0;
+                    for (int e=0;e<4;++e)
+                        s32 += sample32(p,2*x+(e&1),2*y+(e>>1));
+                    s16 += floor(s32/4.0);
+                }
+                s8 += floor(s16/4.0);
+            }
+            s4 += floor(s8/4.0);
+        }
+        s2 += floor(s4/4.0);
+    }
+    fragmentColor=floor(s2/4.0)/255.0;
+}
+)glsl";
+constexpr char corona_element_fragment_source[] = R"glsl(#version 300 es
+precision highp float;
+in highp vec2 vUv;
+in highp vec4 vColour;
+in highp vec4 vParams;
+uniform sampler2D imageTexture;
+uniform sampler2D visibilityTexture;
+layout(location=0) out vec4 fragmentColor;
+void main() {
+    vec3 t=round(texture(imageTexture,vUv).rgb*255.0);
+    vec3 cs=min(floor(t*vColour.rgb/128.0),255.0);
+    float vis=texelFetch(visibilityTexture,ivec2(int(vParams.x),0),0).r*255.0;
+    float alpha=min(floor(vis*vColour.a/128.0),255.0);
+    fragmentColor=vec4(floor(cs*alpha/128.0)/255.0,0.0);
+}
+)glsl";
+}
+GLuint create_corona_probe_program() {
+    return link_program(corona_vertex_source, corona_probe_fragment_source, "corona-probe");
+}
+GLuint create_corona_reduce_program() {
+    return link_program(corona_vertex_source, corona_reduce_fragment_source, "corona-reduce");
+}
+GLuint create_corona_element_program() {
+    return link_program(corona_vertex_source, corona_element_fragment_source, "corona-element");
+}
+
 namespace {
 constexpr char gui_vertex_source[] = R"glsl(#version 300 es
 precision highp float;
@@ -252,7 +616,8 @@ layout(location = 3) in vec2 depth;
 out highp vec2 vUv;
 out highp vec4 vColour;
 void main() {
-    gl_Position = vec4(position.x / 320.0, position.y / 224.0, depth.x, depth.y);
+    gl_Position = vec4(position.x / 320.0, position.y / 224.0,
+                        2.0 * depth.x - depth.y, depth.y);
     vUv = uv;
     vColour = colour;
 }
