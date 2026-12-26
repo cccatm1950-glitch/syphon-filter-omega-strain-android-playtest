@@ -485,6 +485,12 @@ public:
             }
             case Command::Op::set_blend: {
                 const auto* s = c.objects[0] ? static_cast<const GlesBlend*>(static_cast<const BlendState*>(c.objects[0])) : nullptr;
+                // D3D11 applies the render-target write mask independently of
+                // whether blending is enabled. GLES must update the colour mask
+                // for every blend-state change as well.
+                const std::uint8_t write_mask = s ? s->desc.targets[0].write_mask : 0x0f;
+                glColorMask((write_mask & 0x01) != 0, (write_mask & 0x02) != 0,
+                            (write_mask & 0x04) != 0, (write_mask & 0x08) != 0);
                 if (!s || !s->desc.targets[0].enable) glDisable(GL_BLEND);
                 else {
                     const auto& b = s->desc.targets[0];
