@@ -10,6 +10,7 @@
 #include <memory>
 #include <mutex>
 #include <exception>
+#include <iostream>
 #include <optional>
 #include <stdexcept>
 #include <utility>
@@ -368,6 +369,50 @@ std::vector<particle::ParticleSpriteBatch> prepare_particle_sprites(WorkerPool& 
 // Moved from play_main.cpp unchanged (checkpoint 132mt3).
 void character_mesh(Mesh& mesh,const std::vector<AnimatedCharacterGeometry>& parts,const std::vector<bool>& textured_parts,bool append,bool visible,
                     const std::vector<std::uint32_t>* textures,const std::vector<std::vector<CharacterGoreSubtract>>* gore){
+    // One-shot Android geometry integrity report: distinguish malformed CPU-skinned character
+    // geometry from a later GLES submission/rendering fault without producing per-frame log spam.
+    static std::atomic<bool> reported_geometry = false;
+    if (!reported_geometry.exchange(true, std::memory_order_relaxed) && visible) {
+        std::cout << "Character geometry integrity (first world draw): parts=" << parts.size() << "\n";
+        for (std::size_t part_index = 0; part_index < parts.size(); ++part_index) {
+            const auto& shape = parts[part_index].mesh;
+            std::size_t nonfinite = 0, invalid_indices = 0, degenerate = 0;
+            Vec3 lo{}, hi{};
+            bool have_bounds = false;
+            for (const auto& vertex : shape.vertices) {
+                const Vec3 p{vertex.position[0], vertex.position[1], vertex.position[2]};
+                if (!std::isfinite(p.x) || !std::isfinite(p.y) || !std::isfinite(p.z)) ++nonfinite;
+                if (!have_bounds) { lo = hi = p; have_bounds = true; }
+                else {
+                    lo = {std::min(lo.x,p.x),std::min(lo.y,p.y),std::min(lo.z,p.z)};
+                    hi = {std::max(hi.x,p.x),std::max(hi.y,p.y),std::max(hi.z,p.z)};
+                }
+            }
+            for (const auto& triangle : shape.triangles) {
+                for (const auto index : triangle) if (index >= shape.vertices.size()) ++invalid_indices;
+                if (triangle[0] == triangle[1] || triangle[1] == triangle[2] || triangle[0] == triangle[2]) {
+                    ++degenerate;
+                    continue;
+                }
+                if (triangle[0] < shape.vertices.size() && triangle[1] < shape.vertices.size() && triangle[2] < shape.vertices.size()) {
+                    const auto& a = shape.vertices[triangle[0]].position;
+                    const auto& b = shape.vertices[triangle[1]].position;
+                    const auto& c = shape.vertices[triangle[2]].position;
+                    const float ux=b[0]-a[0], uy=b[1]-a[1], uz=b[2]-a[2];
+                    const float vx=c[0]-a[0], vy=c[1]-a[1], vz=c[2]-a[2];
+                    const float cx=uy*vz-uz*vy, cy=uz*vx-ux*vz, cz=ux*vy-uy*vx;
+                    const float area2=cx*cx+cy*cy+cz*cz;
+                    if (!std::isfinite(area2) || area2 < 1e-12f) ++degenerate;
+                }
+            }
+            std::cout << "Character part[" << part_index << "] " << shape.vertices.size() << "v "
+                      << shape.triangles.size() << "t nonfinite=" << nonfinite
+                      << " bad_indices=" << invalid_indices << " degenerate=" << degenerate;
+            if (have_bounds) std::cout << " bounds=(" << lo.x << "," << lo.y << "," << lo.z << ")-("
+                                       << hi.x << "," << hi.y << "," << hi.z << ")";
+            std::cout << "\n";
+        }
+    }
     if(!append){mesh.vertices.clear();mesh.indices.clear();mesh.surfaces.clear();mesh.materials.clear();}
     bool first=mesh.vertices.empty();
     for(std::size_t index=0;index<parts.size();++index){
