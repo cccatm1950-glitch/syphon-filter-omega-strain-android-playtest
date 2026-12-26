@@ -617,7 +617,7 @@ out highp vec2 vUv;
 out highp vec4 vColour;
 void main() {
     gl_Position = vec4(position.x / 320.0, position.y / 224.0,
-                        2.0 * (2.0 * depth.x - depth.y) - depth.y, depth.y);
+                        2.0 * depth.x - depth.y, depth.y);
     vUv = uv;
     vColour = colour;
 }
