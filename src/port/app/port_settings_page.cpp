@@ -218,9 +218,7 @@ std::int32_t PortSettingsPage::step_page(bool forward) const {
 }
 
 std::size_t PortSettingsPage::row_id(std::size_t r) const {
-    if (page_ == static_cast<std::int32_t>(Page::media) && !platform_tags_supported_) {
-        return r == 0 ? 0 : r + 1;
-    }
+    if (page_ == static_cast<std::int32_t>(Page::media) && !platform_tags_supported_) return r;
     if (page_ == static_cast<std::int32_t>(Page::display)) {
         std::size_t id = 0;
         for (std::size_t shown = 0;; ++id) {
