@@ -48,6 +48,7 @@ struct AndroidWindowDisplay {
     unsigned width = 1280, height = 720;
     std::function<void()> presented;
     std::function<void()> pump_events;
+    std::function<void()> suspend_surface;
 };
 void set_android_window_display(AndroidWindowDisplay display);
 
@@ -90,6 +91,7 @@ public:
     void clear_events();
     void post_key(int key);
     void pump_events() { if (pump_events_) pump_events_(); }
+    void suspend_surface() { if (suspend_surface_) suspend_surface_(); }
 
     void show(bool) {}
     void keep_hidden(bool on) { keep_hidden_ = on; }
@@ -136,6 +138,7 @@ private:
     std::shared_ptr<gfx::Texture> back_;
     std::function<void()> presented_;
     std::function<void()> pump_events_;
+    std::function<void()> suspend_surface_;
     std::string backend_, swap_description_;
     unsigned width_ = 1280, height_ = 720;
     std::atomic<bool> focused_{true}, minimized_{false}, paused_{false}, close_{false}, keep_hidden_{false}, focus_simulated_{false};
