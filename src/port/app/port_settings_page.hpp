@@ -144,6 +144,7 @@ public:
     void set_frame_overlay_supported(bool supported);
     // Hide the online-only platform badge option when the host has no online lobby/roster.
     void set_platform_tags_supported(bool supported);
+    void set_gamepad_settings_supported(bool supported);
     void set_vita_rows(bool shown);
     bool binding_menu() const { return binding_menu_; }
     bool page_shown(std::int32_t p) const;
@@ -175,6 +176,7 @@ private:
     bool pc_rows_ = true;
     bool frame_overlay_supported_ = true;
     bool platform_tags_supported_ = true;
+    bool gamepad_settings_supported_ = false;
     bool vita_rows_ = false;
     bool binding_menu_ = false;
 
