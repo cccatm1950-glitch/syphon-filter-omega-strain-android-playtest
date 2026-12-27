@@ -17122,6 +17122,12 @@ std::set<std::uint32_t> lan_joiner_authored;   // 134lt9: the joiner's authored 
             if(!application_pause_shown){
                 application_pause_shown=true;
                 render_thread.drain();
+#ifdef OMEGA_ANDROID
+                // Android may destroy its native window while the activity is
+                // backgrounded. Drain GL work first, then release only the EGL
+                // surface; the EGL context and gameplay state stay resident.
+                window.suspend_surface();
+#endif
                 window.want_mouse_capture(false);
                 if(session_gamepad)session_gamepad->set_vibration(false,0);
                 apply_window_mute(true);
@@ -17131,6 +17137,11 @@ std::set<std::uint32_t> lan_joiner_authored;   // 134lt9: the joiner's authored 
             {
                 const auto paused_at=std::chrono::steady_clock::now();
                 while(window.application_paused()&&!window.close_requested()){
+#ifdef OMEGA_ANDROID
+                    // Resume and new-window commands are delivered on this same
+                    // looper; keep pumping while paused so the session can wake.
+                    window.pump_events();
+#endif
                     Sleep(16);
                     // 134ui1 test: a --test-window-key pause resumes by itself (no one is there to press the key again).
                     if(!test_window_keys_posted.empty()&&std::chrono::steady_clock::now()-paused_at>std::chrono::milliseconds(300)){
