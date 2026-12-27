@@ -139,6 +139,8 @@ public:
     // row then cycles DISPLAY, INPUT, MODS. A hidden page is left for DISPLAY.
     void set_pc_rows(bool shown);
     bool pc_rows() const { return pc_rows_; }
+    // Hide Frame Overlay and its hotkey on hosts whose renderer cannot draw it.
+    void set_frame_overlay_supported(bool supported);
     void set_vita_rows(bool shown);
     bool binding_menu() const { return binding_menu_; }
     bool page_shown(std::int32_t p) const;
@@ -168,6 +170,7 @@ private:
     std::size_t row_id(std::size_t r) const;      // a shown row's place in its page's full row list
 
     bool pc_rows_ = true;
+    bool frame_overlay_supported_ = true;
     bool vita_rows_ = false;
     bool binding_menu_ = false;
 
