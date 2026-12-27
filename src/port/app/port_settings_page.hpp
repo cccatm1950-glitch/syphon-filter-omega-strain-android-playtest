@@ -101,9 +101,10 @@ public:
         media,
         performance,
         mods,
-        character  // 134pc1 (PORT-ONLY): play_as
+        character, // 134pc1 (PORT-ONLY): play_as
+        gamepad    // Android: physical controller response settings
     };
-    static constexpr std::int32_t page_count = 12;
+    static constexpr std::int32_t page_count = 13;
 
     PortSettingsPage(std::shared_ptr<PortSettingsStore> store, PortSettingsHooks hooks);
 
