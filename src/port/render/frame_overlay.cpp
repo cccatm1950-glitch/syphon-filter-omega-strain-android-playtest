@@ -110,6 +110,21 @@ void FrameOverlay::release() {
 
 void FrameOverlay::draw(gfx::Device& device, const gfx::Texture* target, unsigned width, unsigned height,
                         const std::vector<std::string>& lines, unsigned x, unsigned y, unsigned scale) try {
+#if defined(__ANDROID__)
+    // Android's EGL swap-chain is the default framebuffer (texture id 0). The
+    // current copy_region API only permits a real texture as its destination,
+    // so attempting to copy the overlay into the swap-chain throws in GLES.
+    // Keep the setting harmless until the overlay has a GLES draw-quad path.
+    (void)device;
+    (void)target;
+    (void)width;
+    (void)height;
+    (void)lines;
+    (void)x;
+    (void)y;
+    (void)scale;
+    return;
+#endif
     if (!target || device_lost_pending()) return;
     if (lines != lines_ || scale != scale_) {
         lines_ = lines;
