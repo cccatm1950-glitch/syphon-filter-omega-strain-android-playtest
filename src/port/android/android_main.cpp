@@ -515,7 +515,8 @@ extern "C" void android_main(struct android_app* app) {
                         // Android audio backend is not implemented yet.
                         omega::launcher::Options launch_options;
                         launch_options.iso = fs::path(iso);
-                        launch_options.hidden = true;
+                        launch_options.hidden = false;
+                        launch_options.dialogs = false;
                         const auto play_arguments = omega::launcher::play_arguments(
                             fs::path(iso), files, launch_options);
                         std::vector<std::wstring> arguments{L"omega-strain"};
