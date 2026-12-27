@@ -1018,8 +1018,8 @@ public:
         // Select and Start remain centered above the face controls and light while held.
         const bool select_down=(overlay_state.pressed_buttons&omega::ds2::select)!=0;
         const bool start_down=(overlay_state.pressed_buttons&omega::ds2::start)!=0;
-        circle(width*touch_layout::select.x,height*touch_layout::select.y,pillh*0.8F,select_down?0.18F:0.75F,select_down?0.72F:0.84F,select_down?1.0F:0.96F,select_down?0.86F:0.32F);
-        circle(width*touch_layout::start.x,height*touch_layout::start.y,pillh*0.8F,start_down?0.18F:0.75F,start_down?0.72F:0.84F,start_down?1.0F:0.96F,start_down?0.86F:0.32F);
+        circle(width*touch_layout::select.x,height*touch_layout::select.y,pillh*1.25F,select_down?0.18F:0.75F,select_down?0.72F:0.84F,select_down?1.0F:0.96F,select_down?0.86F:0.32F);
+        circle(width*touch_layout::start.x,height*touch_layout::start.y,pillh*1.25F,start_down?0.18F:0.75F,start_down?0.72F:0.84F,start_down?1.0F:0.96F,start_down?0.86F:0.32F);
         label(width*touch_layout::select.x,height*touch_layout::select.y,unit*0.0018F,"SEL");
         label(width*touch_layout::start.x,height*touch_layout::start.y,unit*0.0018F,"START");
         glBindVertexArray((GLuint)old_vao); glBindBuffer(GL_ARRAY_BUFFER,(GLuint)old_array);
