@@ -4992,6 +4992,9 @@ std::optional<std::uint32_t> mods_texture_cap_flag;   // --mods-texture-cap <MB>
             }catch(const std::exception& e){std::cerr<<"Port Settings page (port-only): "<<e.what()<<"\n";}
         };
         PortSettingsPage settings_page(settings_store,page_hooks);
+#if defined(__ANDROID__)
+        settings_page.set_frame_overlay_supported(false);
+#endif
 #if defined(__vita__) || defined(OMEGA_PS5)
         settings_page.set_pc_rows(false);   // fixed-screen console builds have no desktop-only rows or key pages
 #endif
