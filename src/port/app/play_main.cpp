@@ -4559,11 +4559,8 @@ std::optional<std::uint32_t> mods_texture_cap_flag;   // --mods-texture-cap <MB>
             return run_card_command(*card_command,std::cout,summary);
         }
         FrontendOptions frontend_options;
-#ifdef OMEGA_ANDROID
-        // Android currently has no real-time audio output device; keep the
-        // native front-end path consistent with the former Android launcher.
-        frontend_options.audio=false;
-#endif
+        // Android uses the same real-time OpenSL ES output device as gameplay.
+        // Keep front-end audio enabled so boot and mission PSS movies can submit PCM.
         if(frontend){
             if(iso.empty())throw std::runtime_error("--frontend needs --iso");
             if(frontend_hidden&&frontend_script.empty())throw std::runtime_error("--frontend-hidden needs --frontend-script");
@@ -18740,6 +18737,11 @@ std::set<std::uint32_t> lan_joiner_authored;   // 134lt9: the joiner's authored 
                             // One pass of the loop's tail: 0037a9f0's flip of the frame (cleared; the canvas +5c when
                             // `canvas`), the brightness quad +1d0 and the fade quad +1d4 = `alpha` (0025e5b0's last store).
                             const auto debrief_frame=[&](bool canvas,std::uint8_t alpha){
+#ifdef OMEGA_ANDROID
+                                // The debrief has its own frame loop; dispatch Android touch,
+                                // gamepad and lifecycle events here just as the main play loop does.
+                                window.pump_events();
+#endif
                                 if(debrief_frames>=20000)throw std::runtime_error("00134110: the debrief did not end in 20000 frames");
                                 if(debrief_test_minimize&&std::int64_t(debrief_frames)==(*debrief_test_minimize)[0])
                                     window.simulate_minimized(true);
