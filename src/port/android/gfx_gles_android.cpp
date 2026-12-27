@@ -926,20 +926,67 @@ public:
             circle(x,y,radius*0.72F,pressed?0.04F:0.08F,pressed?0.34F:0.12F,pressed?0.48F:0.18F,pressed?0.82F:0.38F);
             if(pressed) circle(x,y,radius*1.12F,0.32F,0.92F,1.0F,0.28F);
         };
+        // Compact 5x7 labels are drawn as GLES quads, avoiding a font dependency
+        // and keeping the on-screen controls readable on Android's high-DPI display.
+        const auto glyph=[](char c)->std::array<unsigned char,7>{
+            switch(c){
+            case 'A':return {14,17,17,31,17,17,17}; case 'C':return {14,17,16,16,16,17,14};
+            case 'D':return {30,17,17,17,17,17,30}; case 'E':return {31,16,16,30,16,16,31};
+            case 'I':return {31,4,4,4,4,4,31}; case 'L':return {16,16,16,16,16,16,31};
+            case 'N':return {17,25,25,21,19,19,17}; case 'Q':return {14,17,17,17,21,18,13};
+            case 'R':return {30,17,17,30,20,18,17}; case 'S':return {15,16,16,14,1,1,30};
+            case 'T':return {31,4,4,4,4,4,4}; case 'U':return {17,17,17,17,17,17,14};
+            case 'X':return {17,17,10,4,10,17,17}; case '1':return {4,12,4,4,4,4,14};
+            case '2':return {14,17,1,2,4,8,31}; case '3':return {30,1,1,14,1,1,30};
+            default:return {};
+            }
+        };
+        const auto label=[&](float cx,float cy,float pixel,const char* value){
+            std::vector<float> vertices;
+            const std::string text(value);
+            const float advance=pixel*6.0F;
+            const float start=cx-(float(text.size())*advance-pixel)*0.5F;
+            const float top=cy-pixel*3.5F;
+            for(std::size_t ci=0;ci<text.size();++ci){
+                const auto rows=glyph(text[ci]);
+                for(int row=0;row<7;++row)for(int col=0;col<5;++col){
+                    if((rows[static_cast<std::size_t>(row)]&(1U<<(4-col)))==0)continue;
+                    const float x0=start+float(ci)*advance+float(col)*pixel;
+                    const float y0=top+float(row)*pixel;
+                    const float x1=x0+pixel*0.88F,y1=y0+pixel*0.88F;
+                    const float x0n=2.0F*x0/width-1.0F,x1n=2.0F*x1/width-1.0F;
+                    const float y0n=1.0F-2.0F*y0/height,y1n=1.0F-2.0F*y1/height;
+                    vertices.insert(vertices.end(),{x0n,y0n,x1n,y0n,x1n,y1n,x0n,y0n,x1n,y1n,x0n,y1n});
+                }
+            }
+            if(vertices.empty())return;
+            glBufferData(GL_ARRAY_BUFFER,(GLsizeiptr)(vertices.size()*sizeof(float)),vertices.data(),GL_STREAM_DRAW);
+            glUniform4f(tint_,0.025F,0.075F,0.12F,0.96F);
+            glDrawArrays(GL_TRIANGLES,0,(GLsizei)(vertices.size()/2));
+        };
         const float unit=std::min((float)width,(float)height);
         const float r=unit*0.052F;
         // Left D-pad cluster, matching the upper-left touch zone.
-        const float dr=r*0.62F;
+        const float dr=r*0.80F;
         pad_button(width*touch_layout::dpad_up.x,height*touch_layout::dpad_up.y,dr,(overlay_state.pressed_buttons&omega::ds2::up)!=0); // Up
         pad_button(width*touch_layout::dpad_right.x,height*touch_layout::dpad_right.y,dr,(overlay_state.pressed_buttons&omega::ds2::right)!=0); // Right
         pad_button(width*touch_layout::dpad_down.x,height*touch_layout::dpad_down.y,dr,(overlay_state.pressed_buttons&omega::ds2::down)!=0); // Down
         pad_button(width*touch_layout::dpad_left.x,height*touch_layout::dpad_left.y,dr,(overlay_state.pressed_buttons&omega::ds2::left)!=0); // Left
         // Face-button diamond, positioned inside the matching touch zones.
-        const float fr=r*0.62F;
+        const float fr=r*0.80F;
         pad_button(width*touch_layout::face_triangle.x,height*touch_layout::face_triangle.y,fr,(overlay_state.pressed_buttons&omega::ds2::triangle)!=0); // Triangle
         pad_button(width*touch_layout::face_circle.x,height*touch_layout::face_circle.y,fr,(overlay_state.pressed_buttons&omega::ds2::circle)!=0); // Circle
         pad_button(width*touch_layout::face_cross.x,height*touch_layout::face_cross.y,fr,(overlay_state.pressed_buttons&omega::ds2::cross)!=0); // Cross
         pad_button(width*touch_layout::face_square.x,height*touch_layout::face_square.y,fr,(overlay_state.pressed_buttons&omega::ds2::square)!=0); // Square
+        const float glyph_size=unit*0.00215F;
+        label(width*touch_layout::dpad_up.x,height*touch_layout::dpad_up.y,glyph_size,"U");
+        label(width*touch_layout::dpad_right.x,height*touch_layout::dpad_right.y,glyph_size,"R");
+        label(width*touch_layout::dpad_down.x,height*touch_layout::dpad_down.y,glyph_size,"D");
+        label(width*touch_layout::dpad_left.x,height*touch_layout::dpad_left.y,glyph_size,"L");
+        label(width*touch_layout::face_triangle.x,height*touch_layout::face_triangle.y,glyph_size,"TRI");
+        label(width*touch_layout::face_circle.x,height*touch_layout::face_circle.y,glyph_size,"CIR");
+        label(width*touch_layout::face_cross.x,height*touch_layout::face_cross.y,glyph_size,"X");
+        label(width*touch_layout::face_square.x,height*touch_layout::face_square.y,glyph_size,"SQ");
         // Analog stick wells and neutral thumb pads.
         const float sr=unit*0.085F;
         circle(width*touch_layout::left_stick.x,height*touch_layout::left_stick.y,sr,0.78F,0.86F,0.96F,overlay_state.left_stick_active?0.38F:0.20F);
@@ -951,19 +998,30 @@ public:
         const float rcy=height*touch_layout::right_stick.y+overlay_state.right_y*stick_travel;
         circle(lcx,lcy,sr*0.58F,overlay_state.left_stick_active?0.18F:0.10F,overlay_state.left_stick_active?0.62F:0.15F,overlay_state.left_stick_active?0.92F:0.22F,overlay_state.left_stick_active?0.88F:0.56F);
         circle(rcx,rcy,sr*0.58F,overlay_state.right_stick_active?0.18F:0.10F,overlay_state.right_stick_active?0.62F:0.15F,overlay_state.right_stick_active?0.92F:0.22F,overlay_state.right_stick_active?0.88F:0.56F);
+        label(width*touch_layout::left_stick.x,height*touch_layout::left_stick.y+sr*0.76F,glyph_size,"L");
+        label(width*touch_layout::right_stick.x,height*touch_layout::right_stick.y+sr*0.76F,glyph_size,"R");
         // Four separate shoulder buttons: L2/L1 on the left, R1/R2 on the right.
         const float pillh=unit*0.027F;
         const auto shoulder=[&](float x,std::uint16_t mask){const bool down=(overlay_state.pressed_buttons&mask)!=0;circle(x,height*0.10F,pillh,down?0.18F:0.75F,down?0.72F:0.84F,down?1.0F:0.96F,down?0.86F:0.34F);};
         shoulder(width*touch_layout::shoulder_l2.x,omega::ds2::l2); shoulder(width*touch_layout::shoulder_l1.x,omega::ds2::l1);
         shoulder(width*touch_layout::shoulder_r1.x,omega::ds2::r1); shoulder(width*touch_layout::shoulder_r2.x,omega::ds2::r2);
+        const float shoulder_text=unit*0.0020F;
+        label(width*touch_layout::shoulder_l2.x,height*0.10F,shoulder_text,"L2");
+        label(width*touch_layout::shoulder_l1.x,height*0.10F,shoulder_text,"L1");
+        label(width*touch_layout::shoulder_r1.x,height*0.10F,shoulder_text,"R1");
+        label(width*touch_layout::shoulder_r2.x,height*0.10F,shoulder_text,"R2");
         // Dedicated L3/R3 click targets, separate from analog movement zones.
         pad_button(width*touch_layout::left_stick_click.x,height*touch_layout::left_stick_click.y,fr,(overlay_state.pressed_buttons&omega::ds2::l3)!=0);
         pad_button(width*touch_layout::right_stick_click.x,height*touch_layout::right_stick_click.y,fr,(overlay_state.pressed_buttons&omega::ds2::r3)!=0);
+        label(width*touch_layout::left_stick_click.x,height*touch_layout::left_stick_click.y,glyph_size,"L3");
+        label(width*touch_layout::right_stick_click.x,height*touch_layout::right_stick_click.y,glyph_size,"R3");
         // Select and Start remain centered above the face controls and light while held.
         const bool select_down=(overlay_state.pressed_buttons&omega::ds2::select)!=0;
         const bool start_down=(overlay_state.pressed_buttons&omega::ds2::start)!=0;
         circle(width*touch_layout::select.x,height*touch_layout::select.y,pillh*0.8F,select_down?0.18F:0.75F,select_down?0.72F:0.84F,select_down?1.0F:0.96F,select_down?0.86F:0.32F);
         circle(width*touch_layout::start.x,height*touch_layout::start.y,pillh*0.8F,start_down?0.18F:0.75F,start_down?0.72F:0.84F,start_down?1.0F:0.96F,start_down?0.86F:0.32F);
+        label(width*touch_layout::select.x,height*touch_layout::select.y,unit*0.0018F,"SEL");
+        label(width*touch_layout::start.x,height*touch_layout::start.y,unit*0.0018F,"START");
         glBindVertexArray((GLuint)old_vao); glBindBuffer(GL_ARRAY_BUFFER,(GLuint)old_array);
         glUseProgram((GLuint)old_program); glViewport(old_viewport[0],old_viewport[1],old_viewport[2],old_viewport[3]);
         glBlendEquationSeparate((GLenum)old_eq_rgb,(GLenum)old_eq_alpha);
