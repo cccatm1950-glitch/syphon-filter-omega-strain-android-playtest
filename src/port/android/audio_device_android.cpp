@@ -232,7 +232,7 @@ void Device::submit(const std::vector<std::int16_t>& samples) {
     d.feed();
     const auto wrote = d.overflow_frames() == 0 ? d.ring.write(samples.data(), frames) : 0;
     const auto remaining = frames - wrote;
-    const auto room = Impl::overflow_cap_frames - std::min(Impl::overflow_cap_frames, d.overflow_frames());
+    const auto room = overflow_cap_frames - std::min(overflow_cap_frames, d.overflow_frames());
     const auto buffered = std::min(remaining, room);
     if (buffered) {
         d.overflow.insert(d.overflow.end(), samples.begin() + static_cast<std::ptrdiff_t>(wrote * 2),
