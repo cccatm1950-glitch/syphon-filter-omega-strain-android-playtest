@@ -4994,6 +4994,8 @@ std::optional<std::uint32_t> mods_texture_cap_flag;   // --mods-texture-cap <MB>
         PortSettingsPage settings_page(settings_store,page_hooks);
 #if defined(__ANDROID__)
         settings_page.set_frame_overlay_supported(false);
+        settings_page.set_pc_rows(false);  // no desktop mouse, keyboard-binding, or renderer controls on Android
+        settings_page.set_platform_tags_supported(false);  // online lobby/roster tags are unavailable on Android
 #endif
 #if defined(__vita__) || defined(OMEGA_PS5)
         settings_page.set_pc_rows(false);   // fixed-screen console builds have no desktop-only rows or key pages
