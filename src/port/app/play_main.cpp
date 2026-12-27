@@ -17141,6 +17141,9 @@ std::set<std::uint32_t> lan_joiner_authored;   // 134lt9: the joiner's authored 
                     // Resume and new-window commands are delivered on this same
                     // looper; keep pumping while paused so the session can wake.
                     window.pump_events();
+                    // TERM_WINDOW can arrive after PAUSE; re-check after each
+                    // dispatch so the EGL surface is released only after GL drain.
+                    window.suspend_surface();
 #endif
                     Sleep(16);
                     // 134ui1 test: a --test-window-key pause resumes by itself (no one is there to press the key again).
