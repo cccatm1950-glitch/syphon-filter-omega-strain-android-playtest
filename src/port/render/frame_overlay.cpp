@@ -123,7 +123,13 @@ void FrameOverlay::draw(gfx::Device& device, const gfx::Texture* target, unsigne
         gfx::TextureDesc d;
         d.width = std::max(image_.width, 256u);
         d.height = std::max(image_.height, 64u);
-        d.format = gfx::Format::bgra8;
+        // The overlay is copied directly into the active render target. Match its
+        // format: Android's EGL swap chain is RGBA8, while the D3D swap chain is
+        // BGRA8. GLES rejects framebuffer copies between differently formatted
+        // textures, which previously crashed when Frame Overlay was enabled.
+        d.format = target->desc().format;
+        if (d.format != gfx::Format::rgba8 && d.format != gfx::Format::bgra8)
+            return;
         d.usage = gfx::Usage::gpu;
         gfx::TextureLabels labels;
         labels.texture = "Create frame overlay texture";
@@ -134,7 +140,16 @@ void FrameOverlay::draw(gfx::Device& device, const gfx::Texture* target, unsigne
     }
     gfx::CommandList list;
     if (!uploaded_) {
-        list.update_texture(texture_.get(), {0, 0, 0, image_.width, image_.height, 1}, image_.bgra.data(), image_.width * 4);
+        const std::uint8_t* pixels = image_.bgra.data();
+        std::vector<std::uint8_t> rgba;
+        if (texture_->desc().format == gfx::Format::rgba8) {
+            // raster_overlay_text keeps a BGRA CPU image for D3D11. GLES RGBA8
+            // needs red and blue exchanged before the texture upload.
+            rgba = image_.bgra;
+            for (std::size_t i = 0; i + 3 < rgba.size(); i += 4) std::swap(rgba[i], rgba[i + 2]);
+            pixels = rgba.data();
+        }
+        list.update_texture(texture_.get(), {0, 0, 0, image_.width, image_.height, 1}, pixels, image_.width * 4);
         uploaded_ = true;
     }
     const gfx::Box box{0, 0, 0, std::min(image_.width, width - x), std::min(image_.height, height - y), 1};
