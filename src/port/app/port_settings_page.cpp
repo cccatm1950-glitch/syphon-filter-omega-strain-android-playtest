@@ -193,7 +193,7 @@ std::int32_t PortSettingsPage::rows_on_page() const {
                                             (frame_overlay_supported_ ? (pc_rows_ ? 0 : display_pc_rows.size()) : 2));
     case Page::input:
         return 1 + static_cast<std::int32_t>(input_rows.size() - (pc_rows_ ? 0 : input_pc_rows.size()));
-    case Page::media: return 1 + static_cast<std::int32_t>(media_rows.size());
+    case Page::media: return 1 + static_cast<std::int32_t>(media_rows.size() - (platform_tags_supported_ ? 0 : 1));
     case Page::performance:
         return 1 + static_cast<std::int32_t>(performance_rows.size() - (pc_rows_ ? 0 : performance_pc_rows.size()) -
                                             (vita_rows_ ? 0 : 1));
@@ -218,6 +218,9 @@ std::int32_t PortSettingsPage::step_page(bool forward) const {
 }
 
 std::size_t PortSettingsPage::row_id(std::size_t r) const {
+    if (page_ == static_cast<std::int32_t>(Page::media) && !platform_tags_supported_) {
+        return r == 0 ? 0 : r + 1;
+    }
     if (page_ == static_cast<std::int32_t>(Page::display)) {
         std::size_t id = 0;
         for (std::size_t shown = 0;; ++id) {
@@ -256,6 +259,13 @@ void PortSettingsPage::set_pc_rows(bool shown) {
 void PortSettingsPage::set_frame_overlay_supported(bool supported) {
     if (supported == frame_overlay_supported_) return;
     frame_overlay_supported_ = supported;
+    capture_.reset();
+    ++revision_;
+}
+
+void PortSettingsPage::set_platform_tags_supported(bool supported) {
+    if (supported == platform_tags_supported_) return;
+    platform_tags_supported_ = supported;
     capture_.reset();
     ++revision_;
 }
