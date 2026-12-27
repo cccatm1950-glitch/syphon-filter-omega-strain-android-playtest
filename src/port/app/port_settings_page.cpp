@@ -53,9 +53,20 @@ namespace {
 constexpr std::int32_t rows_max = gui::PortSettingsScreen::rows;
 constexpr std::array<const char*, PortSettingsPage::page_count> page_names{
     "DISPLAY", "INPUT", "PLAY KEYS 1", "PLAY KEYS 2", "PLAY KEYS 3", "PLAY KEYS 4", "MENU KEYS 1", "MENU KEYS 2",
-    "MEDIA", "PERFORMANCE", "MODS", "CHARACTER"};
+    "MEDIA", "PERFORMANCE", "MODS", "CHARACTER", "GAMEPAD"};
 // 134pc1 (PORT-ONLY): the CHARACTER page's rows after PAGE.
 constexpr std::array<const char*, 2> character_rows{"PLAY AS", "PORT-ONLY"};
+constexpr std::array<const char*, 4> gamepad_rows{"DEADZONE", "STICK SENSITIVITY", "INVERT LOOK Y", "SWAP STICKS"};
+constexpr std::array<float, 6> gamepad_deadzones{0.05F, 0.10F, 0.15F, 0.20F, 0.25F, 0.30F};
+constexpr std::array<float, 6> gamepad_sensitivities{0.50F, 0.75F, 1.00F, 1.25F, 1.50F, 2.00F};
+float gamepad_setting_float(const PortSettings& s, const char* key, float fallback) {
+    const auto raw = port_setting_value(s, key);
+    if (!raw) return fallback;
+    try { return std::stof(*raw); } catch (...) { return fallback; }
+}
+bool gamepad_setting_on(const PortSettings& s, const char* key) {
+    return port_setting_value(s, key).value_or("0") == "1";
+}
 std::string play_as_label(const std::string& value) {
     const PlayAsCharacter* c = play_as_character(value);
     return c ? c->label : "OFF";
@@ -199,6 +210,7 @@ std::int32_t PortSettingsPage::rows_on_page() const {
                                             (vita_rows_ ? 0 : 1));
     case Page::mods: return 2 + mod_rows();
     case Page::character: return 1 + static_cast<std::int32_t>(character_rows.size());
+    case Page::gamepad: return 1 + static_cast<std::int32_t>(gamepad_rows.size());
     default: return 1 + static_cast<std::int32_t>(bindings_on(page_).size());
     }
 }
@@ -207,6 +219,7 @@ bool PortSettingsPage::page_shown(std::int32_t p) const {
     if (p < 0 || p >= page_count) return false;
     const bool binding = binding_page(p);
     if (binding != binding_menu_) return false;
+    if (p == static_cast<std::int32_t>(Page::gamepad)) return gamepad_settings_supported_;
     return !binding || pc_rows_;
 }
 
@@ -268,6 +281,13 @@ void PortSettingsPage::set_platform_tags_supported(bool supported) {
     ++revision_;
 }
 
+void PortSettingsPage::set_gamepad_settings_supported(bool supported) {
+    if (supported == gamepad_settings_supported_) return;
+    gamepad_settings_supported_ = supported;
+    if (!supported && page_ == static_cast<std::int32_t>(Page::gamepad)) page_ = static_cast<std::int32_t>(Page::display);
+    ++revision_;
+}
+
 void PortSettingsPage::set_vita_rows(bool shown) {
     if (shown == vita_rows_) return;
     vita_rows_ = shown;
@@ -299,6 +319,7 @@ std::string PortSettingsPage::label(std::int32_t row) const {
     case Page::media: return media_rows[r];
     case Page::performance: return performance_rows[r];
     case Page::character: return character_rows[r];
+    case Page::gamepad: return gamepad_rows[r];
     case Page::mods: {
         if (r == 0) return "ALL MODS";
         const auto& list = mod_list();
@@ -367,6 +388,36 @@ std::string PortSettingsPage::value(std::int32_t row) const {
     const PortSettings s = store_->read();
     const auto r = row_id(static_cast<std::size_t>(row - 1));
     switch (static_cast<Page>(page_)) {
+    case Page::gamepad: {
+        switch (r) {
+        case 0: {
+            const float current = gamepad_setting_float(s, "gamepad_deadzone", 0.12F);
+            const float next = gamepad_deadzones[step<gamepad_deadzones.size()>(nearest(gamepad_deadzones, current), forward)];
+            set_port_setting(s, "gamepad_deadzone", number(next));
+            commit(s, "GAMEPAD DEADZONE " + number(next));
+            return true;
+        }
+        case 1: {
+            const float current = gamepad_setting_float(s, "gamepad_sensitivity", 1.0F);
+            const float next = gamepad_sensitivities[step<gamepad_sensitivities.size()>(nearest(gamepad_sensitivities, current), forward)];
+            set_port_setting(s, "gamepad_sensitivity", number(next));
+            commit(s, "GAMEPAD STICK SENSITIVITY " + number(next));
+            return true;
+        }
+        case 2: {
+            const bool on = !gamepad_setting_on(s, "gamepad_invert_look_y");
+            set_port_setting(s, "gamepad_invert_look_y", on ? "1" : "0");
+            commit(s, std::string("GAMEPAD INVERT LOOK Y ") + on_off(on));
+            return true;
+        }
+        default: {
+            const bool on = !gamepad_setting_on(s, "gamepad_swap_sticks");
+            set_port_setting(s, "gamepad_swap_sticks", on ? "1" : "0");
+            commit(s, std::string("GAMEPAD SWAP STICKS ") + on_off(on));
+            return true;
+        }
+        }
+    }
     case Page::display: {
         const auto d = display_settings(s);
         switch (r) {
@@ -419,6 +470,14 @@ std::string PortSettingsPage::value(std::int32_t row) const {
     }
     case Page::mods: return mod_value(r);
     case Page::character: return r == 0 ? play_as_label(play_as_setting(s)) : std::string("NEXT LEVEL");
+    case Page::gamepad: {
+        switch (r) {
+        case 0: return std::to_string(std::lround(gamepad_setting_float(s, "gamepad_deadzone", 0.12F) * 100.0F)) + "%";
+        case 1: return std::to_string(std::lround(gamepad_setting_float(s, "gamepad_sensitivity", 1.0F) * 100.0F)) + "%";
+        case 2: return on_off(gamepad_setting_on(s, "gamepad_invert_look_y"));
+        default: return on_off(gamepad_setting_on(s, "gamepad_swap_sticks"));
+        }
+    }
     default: return binding_value(s, bindings_on(page_)[r]);
     }
 }
