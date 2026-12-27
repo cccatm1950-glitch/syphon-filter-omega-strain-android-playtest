@@ -57,7 +57,7 @@ constexpr std::array<const char*, PortSettingsPage::page_count> page_names{
 // 134pc1 (PORT-ONLY): the CHARACTER page's rows after PAGE.
 constexpr std::array<const char*, 2> character_rows{"PLAY AS", "PORT-ONLY"};
 constexpr std::array<const char*, 4> gamepad_rows{"DEADZONE", "STICK SENSITIVITY", "INVERT LOOK Y", "SWAP STICKS"};
-constexpr std::array<float, 6> gamepad_deadzones{0.05F, 0.10F, 0.15F, 0.20F, 0.25F, 0.30F};
+constexpr std::array<float, 7> gamepad_deadzones{0.05F, 0.10F, 0.12F, 0.15F, 0.20F, 0.25F, 0.30F};
 constexpr std::array<float, 6> gamepad_sensitivities{0.50F, 0.75F, 1.00F, 1.25F, 1.50F, 2.00F};
 float gamepad_setting_float(const PortSettings& s, const char* key, float fallback) {
     const auto raw = port_setting_value(s, key);
