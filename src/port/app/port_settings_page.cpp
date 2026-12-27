@@ -390,32 +390,10 @@ std::string PortSettingsPage::value(std::int32_t row) const {
     switch (static_cast<Page>(page_)) {
     case Page::gamepad: {
         switch (r) {
-        case 0: {
-            const float current = gamepad_setting_float(s, "gamepad_deadzone", 0.12F);
-            const float next = gamepad_deadzones[step<gamepad_deadzones.size()>(nearest(gamepad_deadzones, current), forward)];
-            set_port_setting(s, "gamepad_deadzone", number(next));
-            commit(s, "GAMEPAD DEADZONE " + number(next));
-            return true;
-        }
-        case 1: {
-            const float current = gamepad_setting_float(s, "gamepad_sensitivity", 1.0F);
-            const float next = gamepad_sensitivities[step<gamepad_sensitivities.size()>(nearest(gamepad_sensitivities, current), forward)];
-            set_port_setting(s, "gamepad_sensitivity", number(next));
-            commit(s, "GAMEPAD STICK SENSITIVITY " + number(next));
-            return true;
-        }
-        case 2: {
-            const bool on = !gamepad_setting_on(s, "gamepad_invert_look_y");
-            set_port_setting(s, "gamepad_invert_look_y", on ? "1" : "0");
-            commit(s, std::string("GAMEPAD INVERT LOOK Y ") + on_off(on));
-            return true;
-        }
-        default: {
-            const bool on = !gamepad_setting_on(s, "gamepad_swap_sticks");
-            set_port_setting(s, "gamepad_swap_sticks", on ? "1" : "0");
-            commit(s, std::string("GAMEPAD SWAP STICKS ") + on_off(on));
-            return true;
-        }
+        case 0: return std::to_string(std::lround(gamepad_setting_float(s, "gamepad_deadzone", 0.12F) * 100.0F)) + "%";
+        case 1: return std::to_string(std::lround(gamepad_setting_float(s, "gamepad_sensitivity", 1.0F) * 100.0F)) + "%";
+        case 2: return on_off(gamepad_setting_on(s, "gamepad_invert_look_y"));
+        default: return on_off(gamepad_setting_on(s, "gamepad_swap_sticks"));
         }
     }
     case Page::display: {
@@ -545,6 +523,36 @@ bool PortSettingsPage::act(std::int32_t row, Action a) {
         return true;
     };
     switch (static_cast<Page>(page_)) {
+    case Page::gamepad: {
+        switch (r) {
+        case 0: {
+            const float current = gamepad_setting_float(s, "gamepad_deadzone", 0.12F);
+            const float next = gamepad_deadzones[step<gamepad_deadzones.size()>(nearest(gamepad_deadzones, current), forward)];
+            set_port_setting(s, "gamepad_deadzone", number(next));
+            commit(s, "GAMEPAD DEADZONE " + number(next));
+            return true;
+        }
+        case 1: {
+            const float current = gamepad_setting_float(s, "gamepad_sensitivity", 1.0F);
+            const float next = gamepad_sensitivities[step<gamepad_sensitivities.size()>(nearest(gamepad_sensitivities, current), forward)];
+            set_port_setting(s, "gamepad_sensitivity", number(next));
+            commit(s, "GAMEPAD STICK SENSITIVITY " + number(next));
+            return true;
+        }
+        case 2: {
+            const bool on = !gamepad_setting_on(s, "gamepad_invert_look_y");
+            set_port_setting(s, "gamepad_invert_look_y", on ? "1" : "0");
+            commit(s, std::string("GAMEPAD INVERT LOOK Y ") + on_off(on));
+            return true;
+        }
+        default: {
+            const bool on = !gamepad_setting_on(s, "gamepad_swap_sticks");
+            set_port_setting(s, "gamepad_swap_sticks", on ? "1" : "0");
+            commit(s, std::string("GAMEPAD SWAP STICKS ") + on_off(on));
+            return true;
+        }
+        }
+    }
     case Page::display: {
         const auto d = display_settings(s);
         switch (r) {
