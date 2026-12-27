@@ -388,14 +388,6 @@ std::string PortSettingsPage::value(std::int32_t row) const {
     const PortSettings s = store_->read();
     const auto r = row_id(static_cast<std::size_t>(row - 1));
     switch (static_cast<Page>(page_)) {
-    case Page::gamepad: {
-        switch (r) {
-        case 0: return std::to_string(std::lround(gamepad_setting_float(s, "gamepad_deadzone", 0.12F) * 100.0F)) + "%";
-        case 1: return std::to_string(std::lround(gamepad_setting_float(s, "gamepad_sensitivity", 1.0F) * 100.0F)) + "%";
-        case 2: return on_off(gamepad_setting_on(s, "gamepad_invert_look_y"));
-        default: return on_off(gamepad_setting_on(s, "gamepad_swap_sticks"));
-        }
-    }
     case Page::display: {
         const auto d = display_settings(s);
         switch (r) {
