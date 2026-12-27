@@ -39,6 +39,9 @@ namespace fs = std::filesystem;
 // Accessed only on android_main's looper thread. Android lifecycle callbacks
 // update the active host before the frontend's next frame.
 omega::HostWindow* g_android_host = nullptr;
+omega::gfx::gles::AndroidEglContext* g_android_egl = nullptr;
+bool g_android_app_paused = false;
+bool g_android_surface_missing = false;
 
 std::string get_data_root(android_app* app) {
     if (app && app->activity && app->activity->externalDataPath) {
@@ -177,29 +180,46 @@ bool handle_android_joystick_motion(AInputEvent* event) {
     return true;
 }
 
-void handle_android_cmd(android_app*, int32_t command) {
+void handle_android_cmd(android_app* app, int32_t command) {
     if (command == APP_CMD_LOST_FOCUS || command == APP_CMD_PAUSE || command == APP_CMD_TERM_WINDOW) {
         release_android_touch();
         omega::clear_android_key_state();
     }
 
-    if (!g_android_host) return;
     switch (command) {
     case APP_CMD_GAINED_FOCUS:
-        g_android_host->simulate_focus(true);
+        if (g_android_host) g_android_host->simulate_focus(true);
         break;
     case APP_CMD_LOST_FOCUS:
-        g_android_host->simulate_focus(false);
+        if (g_android_host) g_android_host->simulate_focus(false);
         break;
     case APP_CMD_PAUSE:
-        g_android_host->set_application_paused(true);
+        g_android_app_paused = true;
+        if (g_android_host) g_android_host->set_application_paused(true);
         break;
     case APP_CMD_RESUME:
-        g_android_host->set_application_paused(false);
+        g_android_app_paused = false;
+        if (g_android_host) g_android_host->set_application_paused(g_android_surface_missing);
         break;
     case APP_CMD_TERM_WINDOW:
-        // The frontend must leave its render loop before EGL is detached.
-        g_android_host->request_close();
+        // Keep the game session and EGL context alive. The play loop drains
+        // pending render work before its deferred surface-suspension callback.
+        g_android_surface_missing = true;
+        if (g_android_host) g_android_host->set_application_paused(true);
+        break;
+    case APP_CMD_INIT_WINDOW:
+        // Recreate only the EGL window surface. The existing ES context and all
+        // game-owned GPU resources remain alive across ordinary app switching.
+        if (g_android_egl && app && app->window) {
+            try {
+                if (g_android_egl->attach(app->window)) g_android_surface_missing = false;
+            } catch (const std::exception& e) {
+                g_android_surface_missing = true;
+                LOGE("Android EGL surface resume failed: %s", e.what());
+            }
+        }
+        if (g_android_host)
+            g_android_host->set_application_paused(g_android_app_paused || g_android_surface_missing);
         break;
     default:
         break;
@@ -473,6 +493,7 @@ extern "C" void android_main(struct android_app* app) {
         // level teardown -> front-end sequence. Android supplies its EGL display
         // and lifecycle pump, then delegates the selected mission to that host.
         omega::gfx::gles::AndroidEglContext egl;
+        g_android_egl = &egl;
         ANativeWindow* attached_window = nullptr;
         while (!app->destroyRequested) {
             int events = 0;
@@ -487,6 +508,7 @@ extern "C" void android_main(struct android_app* app) {
                 attached_window = app->window;
                 if (attached_window) {
                     if (egl.attach(attached_window)) {
+                        g_android_surface_missing = false;
                         write_startup_diagnostic(data_root, "EGL initialized and native window attached");
                         omega::AndroidWindowDisplay window_display;
                         window_display.display = omega::gfx::create_android_window_display(egl);
@@ -505,6 +527,9 @@ extern "C" void android_main(struct android_app* app) {
                                 if (pending == ALOOPER_POLL_TIMEOUT || pending == ALOOPER_POLL_WAKE || pending < 0) break;
                                 break;
                             }
+                        };
+                        window_display.suspend_surface = [&egl]() {
+                            if (g_android_surface_missing) egl.detach();
                         };
                         omega::set_android_window_display(std::move(window_display));
 
