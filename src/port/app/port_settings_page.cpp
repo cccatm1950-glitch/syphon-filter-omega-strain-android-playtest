@@ -189,8 +189,8 @@ bool binding_page(std::int32_t p) {
 std::int32_t PortSettingsPage::rows_on_page() const {
     switch (static_cast<Page>(page_)) {
     case Page::display:
-        return 1 + static_cast<std::int32_t>(display_rows.size() - (pc_rows_ ? 0 : display_pc_rows.size()) -
-                                            (frame_overlay_supported_ ? 0 : 2));
+        return 1 + static_cast<std::int32_t>(display_rows.size() -
+                                            (frame_overlay_supported_ ? (pc_rows_ ? 0 : display_pc_rows.size()) : 2));
     case Page::input:
         return 1 + static_cast<std::int32_t>(input_rows.size() - (pc_rows_ ? 0 : input_pc_rows.size()));
     case Page::media: return 1 + static_cast<std::int32_t>(media_rows.size());
