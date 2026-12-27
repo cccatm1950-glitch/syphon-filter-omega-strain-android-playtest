@@ -3995,7 +3995,12 @@ __declspec(dllexport) int AmdPowerXpressRequestHighPerformance=1;
 static int play_main(int argc,wchar_t** argv){
     try{
         enable_ps2_denormal_flush();
-        fs::path iso,manifest_path,female_manifest_path,tuning_path,script_path,next_level_script_path,next_level_pilot_path,next_level_record_path,frames_hold_file,output,navigation_tuning_path,audio_wav_path,pilot_path,record_path,collision_dump_path;bool audio_out=false;
+        fs::path iso,manifest_path,female_manifest_path,tuning_path,script_path,next_level_script_path,next_level_pilot_path,next_level_record_path,frames_hold_file,output,navigation_tuning_path,audio_wav_path,pilot_path,record_path,collision_dump_path;bool audio_out=
+#ifdef OMEGA_ANDROID
+            true;
+#else
+            false;
+#endif
         bool hotbox_list=false;bool npc_trace=false;   // --npc-trace: active NPC positions in trace.json (diagnostic)
         bool foot_trace=false;   // --foot-trace: the player's feet and ground contacts in trace.json (diagnostic)
         struct DiagnosticMoveToNode{unsigned frame{};std::uint32_t actor_id{},node_id{};bool teleport{};};
