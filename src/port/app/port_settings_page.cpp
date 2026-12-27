@@ -189,7 +189,8 @@ bool binding_page(std::int32_t p) {
 std::int32_t PortSettingsPage::rows_on_page() const {
     switch (static_cast<Page>(page_)) {
     case Page::display:
-        return 1 + static_cast<std::int32_t>(display_rows.size() - (pc_rows_ ? 0 : display_pc_rows.size()));
+        return 1 + static_cast<std::int32_t>(display_rows.size() - (pc_rows_ ? 0 : display_pc_rows.size()) -
+                                            (frame_overlay_supported_ ? 0 : 2));
     case Page::input:
         return 1 + static_cast<std::int32_t>(input_rows.size() - (pc_rows_ ? 0 : input_pc_rows.size()));
     case Page::media: return 1 + static_cast<std::int32_t>(media_rows.size());
@@ -217,6 +218,15 @@ std::int32_t PortSettingsPage::step_page(bool forward) const {
 }
 
 std::size_t PortSettingsPage::row_id(std::size_t r) const {
+    if (page_ == static_cast<std::int32_t>(Page::display)) {
+        std::size_t id = 0;
+        for (std::size_t shown = 0;; ++id) {
+            const bool unsupported_overlay = !frame_overlay_supported_ && (id == 4 || id == 5);
+            const bool hidden_pc_key = !pc_rows_ && id == 5;
+            if (unsupported_overlay || hidden_pc_key) continue;
+            if (shown++ == r) return id;
+        }
+    }
     if (pc_rows_) return r;
     auto skip = [r](const auto& hidden) {
         std::size_t id = 0;
@@ -225,7 +235,6 @@ std::size_t PortSettingsPage::row_id(std::size_t r) const {
             if (shown++ == r) return id;
         }
     };
-    if (page_ == static_cast<std::int32_t>(Page::display)) return skip(display_pc_rows);
     if (page_ == static_cast<std::int32_t>(Page::input)) return skip(input_pc_rows);
     if (page_ == static_cast<std::int32_t>(Page::performance)) return skip(performance_pc_rows);
     return r;
@@ -241,6 +250,13 @@ void PortSettingsPage::set_pc_rows(bool shown) {
     } else if (!page_shown(page_)) {
         page_ = static_cast<std::int32_t>(Page::display);
     }
+    ++revision_;
+}
+
+void PortSettingsPage::set_frame_overlay_supported(bool supported) {
+    if (supported == frame_overlay_supported_) return;
+    frame_overlay_supported_ = supported;
+    capture_.reset();
     ++revision_;
 }
 
