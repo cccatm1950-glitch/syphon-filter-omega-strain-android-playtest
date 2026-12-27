@@ -27,6 +27,7 @@ HostWindow::HostWindow(const HostWindowOptions&) {
     height_ = g_display->height;
     presented_ = g_display->presented;
     pump_events_ = g_display->pump_events;
+    suspend_surface_ = g_display->suspend_surface;
     swap_description_ = "Android EGL surface " + std::to_string(width_) + "x" + std::to_string(height_);
     set_android_active_host(this);
 }
