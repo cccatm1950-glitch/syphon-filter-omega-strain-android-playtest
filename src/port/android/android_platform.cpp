@@ -105,40 +105,6 @@ std::string process_memory_line() {
     return std::string(text);
 }
 
-// ---- Audio Device ----
-namespace audio {
-struct Device::Impl {
-    Stats stats{};
-    bool muted = false;
-    double retry_seconds = 1.0;
-};
-
-Device::Device(double latency_seconds, bool muted, bool)
-    : impl_(std::make_unique<Impl>()), latency_(latency_seconds) {
-    impl_->muted = muted;
-    impl_->stats.lost = true;
-    impl_->stats.started_absent = true;
-}
-Device::~Device() = default;
-
-void Device::submit(const std::vector<std::int16_t>& samples) {
-    std::lock_guard lock(public_mutex_);
-    const std::uint64_t frames = samples.size() / 2;
-    impl_->stats.submitted_frames += frames;
-    impl_->stats.dropped_frames += frames;
-    impl_->stats.lost_frames += frames;
-}
-
-Device::Stats Device::stats() const { std::lock_guard lock(public_mutex_); return impl_->stats; }
-std::vector<std::string> Device::take_log() { return {}; }
-void Device::set_background_muted(bool on) { std::lock_guard lock(public_mutex_); impl_->muted = on; impl_->stats.background_muted = on; }
-bool Device::background_muted() const { std::lock_guard lock(public_mutex_); return impl_->muted; }
-void Device::simulate_loss(bool) {}
-void Device::simulate_default_change() {}
-void Device::simulate_device_back() {}
-void Device::set_retry_seconds(double seconds) { std::lock_guard lock(public_mutex_); impl_->retry_seconds = seconds; }
-}  // namespace audio
-
 // ---- Gamepad Device ----
 struct GamepadDevice::Impl {};
 GamepadDevice::GamepadDevice(GamepadSimulation*) : impl_(std::make_unique<Impl>()) {}
