@@ -1,3 +1,6 @@
+#if defined(__ANDROID__)
+#include "../android/android_input.hpp"
+#endif
 #include "controller_script_target.hpp"
 #include "play_headshot_hud.hpp"
 // omega_play: Windows diagnostic sandbox. One locally controlled character on
@@ -4989,6 +4992,19 @@ std::optional<std::uint32_t> mods_texture_cap_flag;   // --mods-texture-cap <MB>
                 if(host_window)host_window->set_native_resolution(display.resolution==InternalResolution::native);
                 vsync_on=s.vsync;
                 apply_window_hotkeys(s,false);   // 134ui1
+#if defined(__ANDROID__)
+                const auto read_gamepad_float = [&](const char* key, float fallback) {
+                    const auto raw = port_setting_value(s, key);
+                    if (!raw) return fallback;
+                    try { return std::stof(*raw); } catch (...) { return fallback; }
+                };
+                AndroidGamepadSettings gamepad;
+                gamepad.deadzone = read_gamepad_float("gamepad_deadzone", 0.12F);
+                gamepad.sensitivity = read_gamepad_float("gamepad_sensitivity", 1.0F);
+                gamepad.invert_look_y = port_setting_value(s, "gamepad_invert_look_y").value_or("0") == "1";
+                gamepad.swap_sticks = port_setting_value(s, "gamepad_swap_sticks").value_or("0") == "1";
+                set_android_gamepad_settings(gamepad);
+#endif
             }catch(const std::exception& e){std::cerr<<"Port Settings page (port-only): "<<e.what()<<"\n";}
         };
         PortSettingsPage settings_page(settings_store,page_hooks);
@@ -4996,6 +5012,8 @@ std::optional<std::uint32_t> mods_texture_cap_flag;   // --mods-texture-cap <MB>
         settings_page.set_frame_overlay_supported(false);
         settings_page.set_pc_rows(false);  // no desktop mouse, keyboard-binding, or renderer controls on Android
         settings_page.set_platform_tags_supported(false);  // online lobby/roster tags are unavailable on Android
+        settings_page.set_gamepad_settings_supported(true);
+        page_hooks.changed(settings_store->read());  // apply persisted physical-controller preferences at startup
 #endif
 #if defined(__vita__) || defined(OMEGA_PS5)
         settings_page.set_pc_rows(false);   // fixed-screen console builds have no desktop-only rows or key pages
