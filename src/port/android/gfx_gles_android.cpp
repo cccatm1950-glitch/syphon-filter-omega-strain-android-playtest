@@ -961,24 +961,24 @@ public:
             }
             if(vertices.empty())return;
             glBufferData(GL_ARRAY_BUFFER,(GLsizeiptr)(vertices.size()*sizeof(float)),vertices.data(),GL_STREAM_DRAW);
-            glUniform4f(tint_,0.025F,0.075F,0.12F,0.96F);
+            glUniform4f(tint_,0.96F,0.99F,1.0F,1.0F);
             glDrawArrays(GL_TRIANGLES,0,(GLsizei)(vertices.size()/2));
         };
         const float unit=std::min((float)width,(float)height);
         const float r=unit*0.052F;
         // Left D-pad cluster, matching the upper-left touch zone.
-        const float dr=r*0.80F;
+        const float dr=r*0.96F;
         pad_button(width*touch_layout::dpad_up.x,height*touch_layout::dpad_up.y,dr,(overlay_state.pressed_buttons&omega::ds2::up)!=0); // Up
         pad_button(width*touch_layout::dpad_right.x,height*touch_layout::dpad_right.y,dr,(overlay_state.pressed_buttons&omega::ds2::right)!=0); // Right
         pad_button(width*touch_layout::dpad_down.x,height*touch_layout::dpad_down.y,dr,(overlay_state.pressed_buttons&omega::ds2::down)!=0); // Down
         pad_button(width*touch_layout::dpad_left.x,height*touch_layout::dpad_left.y,dr,(overlay_state.pressed_buttons&omega::ds2::left)!=0); // Left
         // Face-button diamond, positioned inside the matching touch zones.
-        const float fr=r*0.80F;
+        const float fr=r*0.96F;
         pad_button(width*touch_layout::face_triangle.x,height*touch_layout::face_triangle.y,fr,(overlay_state.pressed_buttons&omega::ds2::triangle)!=0); // Triangle
         pad_button(width*touch_layout::face_circle.x,height*touch_layout::face_circle.y,fr,(overlay_state.pressed_buttons&omega::ds2::circle)!=0); // Circle
         pad_button(width*touch_layout::face_cross.x,height*touch_layout::face_cross.y,fr,(overlay_state.pressed_buttons&omega::ds2::cross)!=0); // Cross
         pad_button(width*touch_layout::face_square.x,height*touch_layout::face_square.y,fr,(overlay_state.pressed_buttons&omega::ds2::square)!=0); // Square
-        const float glyph_size=unit*0.00215F;
+        const float glyph_size=unit*0.0045F;
         label(width*touch_layout::dpad_up.x,height*touch_layout::dpad_up.y,glyph_size,"U");
         label(width*touch_layout::dpad_right.x,height*touch_layout::dpad_right.y,glyph_size,"R");
         label(width*touch_layout::dpad_down.x,height*touch_layout::dpad_down.y,glyph_size,"D");
@@ -1005,7 +1005,7 @@ public:
         const auto shoulder=[&](float x,std::uint16_t mask){const bool down=(overlay_state.pressed_buttons&mask)!=0;circle(x,height*0.10F,pillh,down?0.18F:0.75F,down?0.72F:0.84F,down?1.0F:0.96F,down?0.86F:0.34F);};
         shoulder(width*touch_layout::shoulder_l2.x,omega::ds2::l2); shoulder(width*touch_layout::shoulder_l1.x,omega::ds2::l1);
         shoulder(width*touch_layout::shoulder_r1.x,omega::ds2::r1); shoulder(width*touch_layout::shoulder_r2.x,omega::ds2::r2);
-        const float shoulder_text=unit*0.0020F;
+        const float shoulder_text=unit*0.0045F;
         label(width*touch_layout::shoulder_l2.x,height*0.10F,shoulder_text,"L2");
         label(width*touch_layout::shoulder_l1.x,height*0.10F,shoulder_text,"L1");
         label(width*touch_layout::shoulder_r1.x,height*0.10F,shoulder_text,"R1");
@@ -1020,8 +1020,8 @@ public:
         const bool start_down=(overlay_state.pressed_buttons&omega::ds2::start)!=0;
         circle(width*touch_layout::select.x,height*touch_layout::select.y,pillh*1.25F,select_down?0.18F:0.75F,select_down?0.72F:0.84F,select_down?1.0F:0.96F,select_down?0.86F:0.32F);
         circle(width*touch_layout::start.x,height*touch_layout::start.y,pillh*1.25F,start_down?0.18F:0.75F,start_down?0.72F:0.84F,start_down?1.0F:0.96F,start_down?0.86F:0.32F);
-        label(width*touch_layout::select.x,height*touch_layout::select.y,unit*0.0018F,"SEL");
-        label(width*touch_layout::start.x,height*touch_layout::start.y,unit*0.0018F,"START");
+        label(width*touch_layout::select.x,height*touch_layout::select.y,unit*0.0030F,"SEL");
+        label(width*touch_layout::start.x,height*touch_layout::start.y,unit*0.0030F,"ST");
         glBindVertexArray((GLuint)old_vao); glBindBuffer(GL_ARRAY_BUFFER,(GLuint)old_array);
         glUseProgram((GLuint)old_program); glViewport(old_viewport[0],old_viewport[1],old_viewport[2],old_viewport[3]);
         glBlendEquationSeparate((GLenum)old_eq_rgb,(GLenum)old_eq_alpha);
