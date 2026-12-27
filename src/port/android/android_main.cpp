@@ -42,6 +42,7 @@ omega::HostWindow* g_android_host = nullptr;
 omega::gfx::gles::AndroidEglContext* g_android_egl = nullptr;
 bool g_android_app_paused = false;
 bool g_android_surface_missing = false;
+omega::AndroidGamepadSettings g_android_gamepad_settings{};
 
 std::string get_data_root(android_app* app) {
     if (app && app->activity && app->activity->externalDataPath) {
@@ -115,10 +116,13 @@ std::uint16_t android_key_to_ds2(int key, std::size_t& pressure_index) {
     }
 }
 
-std::uint8_t android_axis_to_ds2(float value) {
-    constexpr float deadzone = 0.12F;
-    if (std::abs(value) < deadzone) value = 0.0F;
-    value = std::max(-1.0F, std::min(1.0F, value));
+std::uint8_t android_axis_to_ds2(float value, bool invert = false) {
+    const float deadzone = std::clamp(g_android_gamepad_settings.deadzone, 0.0F, 0.45F);
+    const float magnitude = std::abs(value);
+    if (magnitude <= deadzone) value = 0.0F;
+    else value = std::copysign((magnitude - deadzone) / (1.0F - deadzone), value);
+    if (invert) value = -value;
+    value = std::clamp(value * std::clamp(g_android_gamepad_settings.sensitivity, 0.25F, 2.0F), -1.0F, 1.0F);
     return static_cast<std::uint8_t>(std::lround((value + 1.0F) * 127.5F));
 }
 
@@ -175,8 +179,13 @@ bool handle_android_joystick_motion(AInputEvent* event) {
         value = std::max(0.0F, std::min(1.0F, value));
         return static_cast<std::uint8_t>(std::lround(value * 255.0F));
     };
-    omega::set_android_gamepad_axes(android_axis_to_ds2(lx), android_axis_to_ds2(ly),
-        android_axis_to_ds2(rx), android_axis_to_ds2(ry), trigger(lt), trigger(rt), dpad);
+    const float move_x = g_android_gamepad_settings.swap_sticks ? rx : lx;
+    const float move_y = g_android_gamepad_settings.swap_sticks ? ry : ly;
+    const float look_x = g_android_gamepad_settings.swap_sticks ? lx : rx;
+    const float look_y = g_android_gamepad_settings.swap_sticks ? ly : ry;
+    omega::set_android_gamepad_axes(android_axis_to_ds2(move_x), android_axis_to_ds2(move_y),
+        android_axis_to_ds2(look_x), android_axis_to_ds2(look_y, g_android_gamepad_settings.invert_look_y),
+        trigger(lt), trigger(rt), dpad);
     return true;
 }
 
@@ -438,6 +447,12 @@ std::string find_iso(const std::string& data_root) {
 
 namespace omega {
 void set_android_active_host(HostWindow* host) { g_android_host = host; }
+void set_android_gamepad_settings(const AndroidGamepadSettings& settings) {
+    g_android_gamepad_settings.deadzone = std::clamp(settings.deadzone, 0.0F, 0.45F);
+    g_android_gamepad_settings.sensitivity = std::clamp(settings.sensitivity, 0.25F, 2.0F);
+    g_android_gamepad_settings.invert_look_y = settings.invert_look_y;
+    g_android_gamepad_settings.swap_sticks = settings.swap_sticks;
+}
 }  // namespace omega
 
 extern "C" void android_main(struct android_app* app) {
