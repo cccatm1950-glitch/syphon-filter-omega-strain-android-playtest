@@ -62,7 +62,12 @@ constexpr std::array<float, 6> gamepad_sensitivities{0.50F, 0.75F, 1.00F, 1.25F,
 float gamepad_setting_float(const PortSettings& s, const char* key, float fallback) {
     const auto raw = port_setting_value(s, key);
     if (!raw) return fallback;
-    try { return std::stof(*raw); } catch (...) { return fallback; }
+    try {
+        const float value = std::stof(*raw);
+        if (!std::isfinite(value)) return fallback;
+        return std::string(key) == "gamepad_deadzone" ? std::clamp(value, 0.05F, 0.30F)
+                                                       : std::clamp(value, 0.50F, 2.00F);
+    } catch (...) { return fallback; }
 }
 bool gamepad_setting_on(const PortSettings& s, const char* key) {
     return port_setting_value(s, key).value_or("0") == "1";
