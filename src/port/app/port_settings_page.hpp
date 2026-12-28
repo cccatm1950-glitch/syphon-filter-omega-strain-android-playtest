@@ -86,6 +86,7 @@ struct PortSettingsHooks {
     // After every change written: the hosts apply the new values (bindings, display, pacing, mouse look ...).
     std::function<void(const PortSettings&)> changed;
     std::function<void()> touch_layout_editor;
+    std::function<void()> touch_layout_reset;
 };
 
 class PortSettingsPage final : public gui::PortSettingsScreen {
