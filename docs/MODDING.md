@@ -625,7 +625,17 @@ aiming and cutscenes therefore play unchanged, and so does the trace of a script
 
 A mod's `models\<disc path>\<member>.SKM.gltf` (or `.glb`) replaces that part wherever the play session draws it:
 the player, NPCs, the co-op partner and a body switch (`apply_body_request`). Keys and priorities resolve as for
-`files\` and `textures\`. The model is loaded once per installation, key and skeleton, then validated against
+`files\` and `textures\`. **NPC-specific appearance overrides** (character-scoped): an NPC replacement may be placed under
+`models/CHARACTERS/<APPEARANCE_MANIFEST>/<disc path>/<member>.SKM.gltf`. The manifest key is the NPC's
+appearance name from the mission's `SKL.HOG` (upper case, including its `.SKL` suffix). For example, a replacement
+for one part of `MARA_EXAMPLE.SKL` would be under
+`models/CHARACTERS/MARA_EXAMPLE.SKL/GAMEDATA/COMMON/MANSKM.HOG/<member>.SKM.gltf`.
+This scoped key is checked first for that NPC appearance only; if no scoped replacement is present, the existing
+global model key is checked as a compatibility fallback. The player and other appearances are not changed by a scoped
+replacement. This lets a character's torso, clothing, or texture-bearing model part be experimented on without
+replacing the same shared part on every character.
+
+The model is loaded once per installation, key and skeleton, then validated against
 the skeleton of the character that draws it:
 
 - **Skeleton (`validate_skeleton`).** The file's first skin must name exactly the skeleton's bones:
