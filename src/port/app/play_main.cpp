@@ -1,5 +1,6 @@
 #if defined(__ANDROID__)
 #include "../android/android_input.hpp"
+#include "../android/gfx_gles_android.hpp"
 #endif
 #include "controller_script_target.hpp"
 #include "play_headshot_hud.hpp"
@@ -5004,6 +5005,16 @@ std::optional<std::uint32_t> mods_texture_cap_flag;   // --mods-texture-cap <MB>
                 gamepad.invert_look_y = port_setting_value(s, "gamepad_invert_look_y").value_or("0") == "1";
                 gamepad.swap_sticks = port_setting_value(s, "gamepad_swap_sticks").value_or("0") == "1";
                 set_android_gamepad_settings(gamepad);
+                auto touch = gfx::touch_layout::get_settings();
+                touch.button_scale = read_gamepad_float("touch_button_scale", 1.0F);
+                touch.opacity = read_gamepad_float("touch_opacity", 1.0F);
+                touch.stick_deadzone = read_gamepad_float("touch_stick_deadzone", 0.12F);
+                touch.stick_sensitivity = read_gamepad_float("touch_stick_sensitivity", 1.0F);
+                touch.button_scale = std::clamp(touch.button_scale, 0.65F, 1.5F);
+                touch.opacity = std::clamp(touch.opacity, 0.2F, 1.0F);
+                touch.stick_deadzone = std::clamp(touch.stick_deadzone, 0.0F, 0.45F);
+                touch.stick_sensitivity = std::clamp(touch.stick_sensitivity, 0.25F, 2.0F);
+                gfx::touch_layout::set_settings(touch);
 #endif
             }catch(const std::exception& e){std::cerr<<"Port Settings page (port-only): "<<e.what()<<"\n";}
         };
@@ -5013,6 +5024,7 @@ std::optional<std::uint32_t> mods_texture_cap_flag;   // --mods-texture-cap <MB>
         settings_page.set_pc_rows(false);  // no desktop mouse, keyboard-binding, or renderer controls on Android
         settings_page.set_platform_tags_supported(false);  // online lobby/roster tags are unavailable on Android
         settings_page.set_gamepad_settings_supported(true);
+        settings_page.set_touch_settings_supported(true);
         page_hooks.changed(settings_store->read());  // apply persisted physical-controller preferences at startup
 #endif
 #if defined(__vita__) || defined(OMEGA_PS5)
