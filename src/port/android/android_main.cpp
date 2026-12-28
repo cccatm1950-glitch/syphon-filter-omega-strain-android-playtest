@@ -288,6 +288,7 @@ void release_android_touch() {
 }
 void assign_touch_target(AndroidTouchFinger& finger, float x, float y, float width, float height) {
     using namespace omega::gfx::touch_layout;
+    const auto layout_settings = get_settings();
     const float unit = std::min(width, height);
     const float px = x;
     const float py = y;
@@ -307,25 +308,25 @@ void assign_touch_target(AndroidTouchFinger& finger, float x, float y, float wid
         }
     };
     constexpr auto none = static_cast<std::size_t>(-1);
-    const float button_radius = unit * 0.052F;
-    const float shoulder_radius = unit * 0.045F;
-    const float menu_radius = unit * 0.040F;
-    candidate(dpad_up, TouchRole::dpad, omega::ds2::up, omega::ds2::p_up, button_radius);
-    candidate(dpad_right, TouchRole::dpad, omega::ds2::right, omega::ds2::p_right, button_radius);
-    candidate(dpad_down, TouchRole::dpad, omega::ds2::down, omega::ds2::p_down, button_radius);
-    candidate(dpad_left, TouchRole::dpad, omega::ds2::left, omega::ds2::p_left, button_radius);
-    candidate(face_triangle, TouchRole::face, omega::ds2::triangle, omega::ds2::p_triangle, button_radius);
-    candidate(face_circle, TouchRole::face, omega::ds2::circle, omega::ds2::p_circle, button_radius);
-    candidate(face_cross, TouchRole::face, omega::ds2::cross, omega::ds2::p_cross, button_radius);
-    candidate(face_square, TouchRole::face, omega::ds2::square, omega::ds2::p_square, button_radius);
-    candidate(shoulder_l2, TouchRole::shoulders, omega::ds2::l2, omega::ds2::p_l2, shoulder_radius);
-    candidate(shoulder_l1, TouchRole::shoulders, omega::ds2::l1, omega::ds2::p_l1, shoulder_radius);
-    candidate(shoulder_r1, TouchRole::shoulders, omega::ds2::r1, omega::ds2::p_r1, shoulder_radius);
-    candidate(shoulder_r2, TouchRole::shoulders, omega::ds2::r2, omega::ds2::p_r2, shoulder_radius);
-    candidate(left_stick_click, TouchRole::left_stick_click, omega::ds2::l3, none, button_radius);
-    candidate(right_stick_click, TouchRole::right_stick_click, omega::ds2::r3, none, button_radius);
-    candidate(omega::gfx::touch_layout::select, TouchRole::menu, omega::ds2::select, none, menu_radius);
-    candidate(start, TouchRole::menu, omega::ds2::start, none, menu_radius);
+    const float button_radius = unit * 0.052F * std::clamp(layout_settings.button_scale,0.65F,1.5F);
+    const float shoulder_radius = unit * 0.045F * std::clamp(layout_settings.button_scale,0.65F,1.5F);
+    const float menu_radius = unit * 0.040F * std::clamp(layout_settings.button_scale,0.65F,1.5F);
+    candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::dpad_up), TouchRole::dpad, omega::ds2::up, omega::ds2::p_up, button_radius);
+    candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::dpad_right), TouchRole::dpad, omega::ds2::right, omega::ds2::p_right, button_radius);
+    candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::dpad_down), TouchRole::dpad, omega::ds2::down, omega::ds2::p_down, button_radius);
+    candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::dpad_left), TouchRole::dpad, omega::ds2::left, omega::ds2::p_left, button_radius);
+    candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::face_triangle), TouchRole::face, omega::ds2::triangle, omega::ds2::p_triangle, button_radius);
+    candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::face_circle), TouchRole::face, omega::ds2::circle, omega::ds2::p_circle, button_radius);
+    candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::face_cross), TouchRole::face, omega::ds2::cross, omega::ds2::p_cross, button_radius);
+    candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::face_square), TouchRole::face, omega::ds2::square, omega::ds2::p_square, button_radius);
+    candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::shoulder_l2), TouchRole::shoulders, omega::ds2::l2, omega::ds2::p_l2, shoulder_radius);
+    candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::shoulder_l1), TouchRole::shoulders, omega::ds2::l1, omega::ds2::p_l1, shoulder_radius);
+    candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::shoulder_r1), TouchRole::shoulders, omega::ds2::r1, omega::ds2::p_r1, shoulder_radius);
+    candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::shoulder_r2), TouchRole::shoulders, omega::ds2::r2, omega::ds2::p_r2, shoulder_radius);
+    candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::left_stick_click), TouchRole::left_stick_click, omega::ds2::l3, none, button_radius);
+    candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::right_stick_click), TouchRole::right_stick_click, omega::ds2::r3, none, button_radius);
+    candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::select), TouchRole::menu, omega::ds2::select, none, menu_radius);
+    candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::start), TouchRole::menu, omega::ds2::start, none, menu_radius);
     if (found) return;
 
     const auto stick = [&](Point center, TouchRole role) {
@@ -333,17 +334,17 @@ void assign_touch_target(AndroidTouchFinger& finger, float x, float y, float wid
         const float cy = center.y * height;
         const float dx = px - cx;
         const float dy = py - cy;
-        const float radius = unit * 0.105F;
+        const float radius = unit * 0.105F * std::clamp(layout_settings.button_scale,0.65F,1.5F);
         if (dx * dx + dy * dy <= radius * radius) {
             finger.role = role;
             finger.start_x = cx;
             finger.start_y = cy;
-            finger.radius = unit * 0.0357F;
+            finger.radius = unit * 0.0357F * std::clamp(layout_settings.button_scale,0.65F,1.5F);
             found = true;
         }
     };
-    stick(left_stick, TouchRole::left_stick);
-    if (!found) stick(right_stick, TouchRole::right_stick);
+    stick(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::left_stick), TouchRole::left_stick);
+    if (!found) stick(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::right_stick), TouchRole::right_stick);
     if (!found) finger.role = TouchRole::none;
 }
 int handle_android_input(android_app* app, AInputEvent* event) {
