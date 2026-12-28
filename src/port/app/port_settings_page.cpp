@@ -563,7 +563,7 @@ bool PortSettingsPage::act(std::int32_t row, Action a) {
         const float defaults[] = {1.0F, 1.0F, 0.12F, 1.0F};
         const float lows[] = {0.65F, 0.2F, 0.0F, 0.25F};
         const float highs[] = {1.5F, 1.0F, 0.45F, 2.0F};
-        const auto& values = r == 0 ? touch_sizes : r == 1 ? touch_opacities : r == 2 ? touch_deadzones : touch_sensitivities;
+        const std::vector<float> values = r == 0 ? std::vector<float>(touch_sizes.begin(), touch_sizes.end()) :\n            r == 1 ? std::vector<float>(touch_opacities.begin(), touch_opacities.end()) :\n            r == 2 ? std::vector<float>(touch_deadzones.begin(), touch_deadzones.end()) :\n                     std::vector<float>(touch_sensitivities.begin(), touch_sensitivities.end());
         const float current = touch_setting_float(s, keys[r], defaults[r], lows[r], highs[r]);
         std::size_t at = 0;
         for (std::size_t i = 1; i < values.size(); ++i)
