@@ -432,12 +432,14 @@ int handle_android_input(android_app* app, AInputEvent* event) {
                 omega::gfx::touch_layout::Control::shoulder_r1, omega::gfx::touch_layout::Control::shoulder_r2,
                 omega::gfx::touch_layout::Control::select, omega::gfx::touch_layout::Control::start
             }};
-            float nearest = unit*unit*0.0144F;
+            float nearest_ratio = 1.0F;
             for (std::size_t n=0; n<controls.size(); ++n) {
                 const auto point = omega::gfx::touch_layout::position(layout, controls[n]);
                 const float dx=x-point.x*width, dy=y-point.y*height;
                 const float d=dx*dx+dy*dy;
-                if (d<nearest) { nearest=d; finger->layout_control=n; }
+                const float hit = unit * omega::gfx::touch_layout::editor_hit_radius_units(layout, controls[n]);
+                const float ratio = d / std::max(1.0F, hit * hit);
+                if (ratio < nearest_ratio) { nearest_ratio=ratio; finger->layout_control=n; }
             }
             if (finger->layout_control != static_cast<std::size_t>(-1)) finger->role=TouchRole::layout_editor;
             else { *finger={}; }
@@ -459,8 +461,12 @@ int handle_android_input(android_app* app, AInputEvent* event) {
                 if (editing && finger->role == TouchRole::layout_editor &&
                     finger->layout_control < layout.positions.size()) {
                     auto& point = layout.positions[finger->layout_control];
-                    point.x = std::clamp(finger->x/width, 0.035F, 0.965F);
-                    point.y = std::clamp(finger->y/height, 0.045F, 0.955F);
+                    const auto control = static_cast<omega::gfx::touch_layout::Control>(finger->layout_control);
+                    const float margin = omega::gfx::touch_layout::visual_radius_units(layout, control) + 0.008F;
+                    const float x_margin = margin * unit / std::max(1.0F, width);
+                    const float y_margin = margin * unit / std::max(1.0F, height);
+                    point.x = std::clamp(finger->x/width, x_margin, 1.0F-x_margin);
+                    point.y = std::clamp(finger->y/height, y_margin, 1.0F-y_margin);
                     layout_moved = true;
                 }
             }
