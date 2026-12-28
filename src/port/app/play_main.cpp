@@ -9563,7 +9563,7 @@ std::set<std::uint32_t> lan_joiner_authored;   // 134lt9: the joiner's authored 
                         play_particles->assets.emplace(e.id,particle::ParticleAsset(id));
                         play_particles->event_assets.emplace_back(e.id,e.asset);
                     }
-                    if(weapon_models&&materials){
+                    if(materials){
                         // Checkpoint 131c: the level load runs 004089f0(0053bb90, "%s\COMMON\SPECFX.HOG") after the PLR and
                         // NIE loads: each named effect is requested (00398070) and each decal TDX loaded from SPECFX.HOG
                         // (00380a40 keys its textures by name: a name already loaded keeps its handle, the host slot).
