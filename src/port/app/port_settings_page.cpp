@@ -53,10 +53,21 @@ namespace {
 constexpr std::int32_t rows_max = gui::PortSettingsScreen::rows;
 constexpr std::array<const char*, PortSettingsPage::page_count> page_names{
     "DISPLAY", "INPUT", "PLAY KEYS 1", "PLAY KEYS 2", "PLAY KEYS 3", "PLAY KEYS 4", "MENU KEYS 1", "MENU KEYS 2",
-    "MEDIA", "PERFORMANCE", "MODS", "CHARACTER", "GAMEPAD"};
+    "MEDIA", "PERFORMANCE", "MODS", "CHARACTER", "GAMEPAD", "TOUCH CONTROLS"};
 // 134pc1 (PORT-ONLY): the CHARACTER page's rows after PAGE.
 constexpr std::array<const char*, 2> character_rows{"PLAY AS", "PORT-ONLY"};
 constexpr std::array<const char*, 4> gamepad_rows{"DEADZONE", "STICK SENSITIVITY", "INVERT LOOK Y", "SWAP STICKS"};
+constexpr std::array<const char*, 5> touch_rows{"BUTTON SIZE", "OPACITY", "STICK DEADZONE", "STICK SENSITIVITY", "RESET LAYOUT"};
+constexpr std::array<float, 5> touch_sizes{0.75F, 0.90F, 1.0F, 1.15F, 1.30F};
+constexpr std::array<float, 5> touch_opacities{0.30F, 0.50F, 0.70F, 0.85F, 1.0F};
+constexpr std::array<float, 6> touch_deadzones{0.05F, 0.08F, 0.12F, 0.16F, 0.20F, 0.25F};
+constexpr std::array<float, 6> touch_sensitivities{0.50F, 0.75F, 1.0F, 1.25F, 1.50F, 2.0F};
+float touch_setting_float(const PortSettings& s, const char* key, float fallback, float low, float high) {
+    const auto raw = port_setting_value(s, key);
+    if (!raw) return fallback;
+    try { const float v = std::stof(*raw); return std::isfinite(v) ? std::clamp(v, low, high) : fallback; }
+    catch (...) { return fallback; }
+}
 constexpr std::array<float, 7> gamepad_deadzones{0.05F, 0.10F, 0.12F, 0.15F, 0.20F, 0.25F, 0.30F};
 constexpr std::array<float, 6> gamepad_sensitivities{0.50F, 0.75F, 1.00F, 1.25F, 1.50F, 2.00F};
 float gamepad_setting_float(const PortSettings& s, const char* key, float fallback) {
@@ -216,6 +227,7 @@ std::int32_t PortSettingsPage::rows_on_page() const {
     case Page::mods: return 2 + mod_rows();
     case Page::character: return 1 + static_cast<std::int32_t>(character_rows.size());
     case Page::gamepad: return 1 + static_cast<std::int32_t>(gamepad_rows.size());
+    case Page::touch: return 1 + static_cast<std::int32_t>(touch_rows.size());
     default: return 1 + static_cast<std::int32_t>(bindings_on(page_).size());
     }
 }
@@ -225,6 +237,7 @@ bool PortSettingsPage::page_shown(std::int32_t p) const {
     const bool binding = binding_page(p);
     if (binding != binding_menu_) return false;
     if (p == static_cast<std::int32_t>(Page::gamepad)) return gamepad_settings_supported_;
+    if (p == static_cast<std::int32_t>(Page::touch)) return touch_settings_supported_;
     return !binding || pc_rows_;
 }
 
@@ -293,6 +306,13 @@ void PortSettingsPage::set_gamepad_settings_supported(bool supported) {
     ++revision_;
 }
 
+void PortSettingsPage::set_touch_settings_supported(bool supported) {
+    if (supported == touch_settings_supported_) return;
+    touch_settings_supported_ = supported;
+    if (!supported && page_ == static_cast<std::int32_t>(Page::touch)) page_ = static_cast<std::int32_t>(Page::display);
+    ++revision_;
+}
+
 void PortSettingsPage::set_vita_rows(bool shown) {
     if (shown == vita_rows_) return;
     vita_rows_ = shown;
@@ -325,6 +345,7 @@ std::string PortSettingsPage::label(std::int32_t row) const {
     case Page::performance: return performance_rows[r];
     case Page::character: return character_rows[r];
     case Page::gamepad: return gamepad_rows[r];
+    case Page::touch: return touch_rows[r];
     case Page::mods: {
         if (r == 0) return "ALL MODS";
         const auto& list = mod_list();
