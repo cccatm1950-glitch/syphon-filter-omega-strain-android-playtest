@@ -9554,6 +9554,13 @@ void GuiRuntime::ps_init(Widget* w) {
             if (available > label->rect[2]) label->rect[2] = available;
         }
     }
+    // All value buttons share the widest authored value slot. This keeps the
+    // focus brackets a stable width from row to row while leaving their text
+    // inside the same right-hand column.
+    float value_slot_width = 0.0F;
+    for (Widget* v : o.values) value_slot_width = std::max(value_slot_width, v->rect[2]);
+    if (value_slot_width > 0.0F)
+        for (Widget* v : o.values) v->rect[2] = value_slot_width;
     o.title = find(w, "ps_title");
 }
 
