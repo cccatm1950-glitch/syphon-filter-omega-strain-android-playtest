@@ -28,7 +28,7 @@ struct Cache {
     // (model, uses_alpha, raw alpha) -> its GPU image.
     std::map<std::tuple<const gfx::ReplacementModel*, bool, bool>, std::shared_ptr<const Texture>> images;
     // (scoped image path, original alpha semantics) -> character-specific texture image.
-    std::map<std::tuple<std::string, bool, bool>, std::shared_ptr<const Texture>> character_images;
+    std::map<std::tuple<std::string, bool, bool, std::uint32_t, std::uint32_t>, std::shared_ptr<const Texture>> character_images;
     // Level model key -> its loaded replacement (null: rejected).
     std::map<std::string, std::shared_ptr<const gfx::StaticReplacement>> statics;
 };
@@ -139,7 +139,7 @@ bool attach_character_texture_override(std::string_view character_key, std::stri
         auto& c = cache();
         std::lock_guard lock(c.mutex);
         sync(c);
-        const auto cache_key = std::make_tuple(source->path.generic_string(), frame.uses_alpha, !frame.raw_alpha.empty());
+        const auto cache_key = std::make_tuple(source->path.generic_string(), frame.uses_alpha, !frame.raw_alpha.empty(), frame.width, frame.height);
         auto found = c.character_images.find(cache_key);
         if (found == c.character_images.end()) {
             try {
