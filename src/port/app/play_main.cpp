@@ -5010,6 +5010,17 @@ std::optional<std::uint32_t> mods_texture_cap_flag;   // --mods-texture-cap <MB>
                 touch.opacity = read_gamepad_float("touch_opacity", 1.0F);
                 touch.stick_deadzone = read_gamepad_float("touch_stick_deadzone", 0.12F);
                 touch.stick_sensitivity = read_gamepad_float("touch_stick_sensitivity", 1.0F);
+                for (std::size_t i = 0; i < touch.positions.size(); ++i) {
+                    const std::string prefix = "touch_pos_" + std::to_string(i);
+                    const auto read_position = [&](const std::string& key, float fallback) {
+                        const auto raw = port_setting_value(s, key);
+                        if (!raw) return fallback;
+                        try { const float value = std::stof(*raw); return std::isfinite(value) ? std::clamp(value, 0.035F, 0.965F) : fallback; }
+                        catch (...) { return fallback; }
+                    };
+                    touch.positions[i].x = read_position(prefix + "_x", touch.positions[i].x);
+                    touch.positions[i].y = read_position(prefix + "_y", touch.positions[i].y);
+                }
                 touch.button_scale = std::clamp(touch.button_scale, 0.65F, 1.5F);
                 touch.opacity = std::clamp(touch.opacity, 0.2F, 1.0F);
                 touch.stick_deadzone = std::clamp(touch.stick_deadzone, 0.0F, 0.45F);
@@ -5018,6 +5029,27 @@ std::optional<std::uint32_t> mods_texture_cap_flag;   // --mods-texture-cap <MB>
 #endif
             }catch(const std::exception& e){std::cerr<<"Port Settings page (port-only): "<<e.what()<<"\n";}
         };
+#if defined(__ANDROID__)
+        gfx::touch_layout::set_layout_changed_callback([settings_store](const gfx::touch_layout::Settings& layout) {
+            PortSettings saved = settings_store->read();
+            for (std::size_t i = 0; i < layout.positions.size(); ++i) {
+                const std::string prefix = "touch_pos_" + std::to_string(i);
+                set_port_setting(saved, prefix + "_x", std::to_string(layout.positions[i].x));
+                set_port_setting(saved, prefix + "_y", std::to_string(layout.positions[i].y));
+            }
+            settings_store->write(saved);
+        });
+        page_hooks.touch_layout_editor = [] { gfx::set_android_touch_layout_edit_mode(true); };
+        page_hooks.touch_layout_reset = [] {
+            auto defaults = gfx::touch_layout::Settings{};
+            const auto current = gfx::touch_layout::get_settings();
+            defaults.button_scale = current.button_scale;
+            defaults.opacity = current.opacity;
+            defaults.stick_deadzone = current.stick_deadzone;
+            defaults.stick_sensitivity = current.stick_sensitivity;
+            gfx::touch_layout::set_settings_from_editor(defaults);
+        };
+#endif
         PortSettingsPage settings_page(settings_store,page_hooks);
 #if defined(__ANDROID__)
         settings_page.set_frame_overlay_supported(false);
