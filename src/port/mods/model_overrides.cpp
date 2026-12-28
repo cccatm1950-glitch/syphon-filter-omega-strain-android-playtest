@@ -153,8 +153,8 @@ std::shared_ptr<const CharacterModelOverrides> character_model_overrides(const S
             note("models/" + lod0_keys[i] + ": no morph targets; the part's " + std::to_string(table->size()) +
                  " shapes (speech, expressions, hand poses) do not move it (" + skeleton_name + ")");
         if (lod0 && !lod0->morphs.empty()) {
-            const auto source = set->model(lod0_keys[i]);
-            const std::string from = "models/" + lod0_keys[i] + " from " + (source ? source->mod->folder : std::string("?"));
+            const auto source = set->model(scoped_lod0);
+            const std::string from = "models/" + scoped_lod0 + " from " + (source ? source->mod->folder : std::string("?"));
             if (!table) {
                 note(from + ": " + std::to_string(lod0->morphs.size()) + " morph targets not drawn (" + skeleton_name +
                      "'s part has no face / hand shapes)");
