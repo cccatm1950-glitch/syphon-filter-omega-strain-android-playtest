@@ -9559,8 +9559,22 @@ void GuiRuntime::ps_init(Widget* w) {
     // inside the same right-hand column.
     float value_slot_width = 0.0F;
     for (Widget* v : o.values) value_slot_width = std::max(value_slot_width, v->rect[2]);
-    if (value_slot_width > 0.0F)
-        for (Widget* v : o.values) v->rect[2] = value_slot_width;
+    if (value_slot_width > 0.0F) {
+        // Keep the value text column uniform, but size the focus decoration
+        // independently: the brackets are an IE decorator, not part of the
+        // button's text rectangle. Widening only rect[2] leaves them crossing
+        // the value text on the narrow PORTSETTINGS artwork.
+        constexpr float focus_bracket_scale = 1.35F;
+        for (Widget* v : o.values) {
+            v->rect[2] = value_slot_width;
+            if (!v->deco) continue;
+            auto& matrix = v->deco->matrix;
+            const float center_x = v->rect[0] + value_slot_width * 0.5F;
+            matrix[9] += (1.0F - focus_bracket_scale) * center_x;
+            matrix[0] *= focus_bracket_scale;
+            ++deco_matrix_serial;
+        }
+    }
     o.title = find(w, "ps_title");
 }
 
