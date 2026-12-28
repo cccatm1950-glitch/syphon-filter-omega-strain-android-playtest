@@ -85,6 +85,8 @@ struct PortSettingsHooks {
     std::function<void(bool)> fullscreen_set;
     // After every change written: the hosts apply the new values (bindings, display, pacing, mouse look ...).
     std::function<void(const PortSettings&)> changed;
+    std::function<void()> touch_layout_editor;
+    std::function<void()> touch_layout_reset;
 };
 
 class PortSettingsPage final : public gui::PortSettingsScreen {
@@ -101,9 +103,11 @@ public:
         media,
         performance,
         mods,
-        character  // 134pc1 (PORT-ONLY): play_as
+        character, // 134pc1 (PORT-ONLY): play_as
+        gamepad,   // Android: physical controller response settings
+        touch      // Android: on-screen touch controls
     };
-    static constexpr std::int32_t page_count = 12;
+    static constexpr std::int32_t page_count = 14;
 
     PortSettingsPage(std::shared_ptr<PortSettingsStore> store, PortSettingsHooks hooks);
 
@@ -139,6 +143,12 @@ public:
     // row then cycles DISPLAY, INPUT, MODS. A hidden page is left for DISPLAY.
     void set_pc_rows(bool shown);
     bool pc_rows() const { return pc_rows_; }
+    // Hide Frame Overlay and its hotkey on hosts whose renderer cannot draw it.
+    void set_frame_overlay_supported(bool supported);
+    // Hide the online-only platform badge option when the host has no online lobby/roster.
+    void set_platform_tags_supported(bool supported);
+    void set_gamepad_settings_supported(bool supported);
+    void set_touch_settings_supported(bool supported);
     void set_vita_rows(bool shown);
     bool binding_menu() const { return binding_menu_; }
     bool page_shown(std::int32_t p) const;
@@ -168,6 +178,10 @@ private:
     std::size_t row_id(std::size_t r) const;      // a shown row's place in its page's full row list
 
     bool pc_rows_ = true;
+    bool frame_overlay_supported_ = true;
+    bool platform_tags_supported_ = true;
+    bool gamepad_settings_supported_ = false;
+    bool touch_settings_supported_ = false;
     bool vita_rows_ = false;
     bool binding_menu_ = false;
 

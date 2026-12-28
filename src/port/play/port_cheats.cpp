@@ -211,10 +211,10 @@ bool port_cheat_menu_enabled() { return cheats().menu; }
 void port_set_cheat_menu_enabled(bool enabled) { cheats().menu = enabled; }
 
 std::optional<std::string> port_cheat_string(const std::string& key) {
-    if (key == "StartMenu7" || key == "PortCheatsTitle") return std::string("Cheats");
-    if (key == "StartMenuOpt7") return std::string("Port-only cheats and unlock actions");
+    if (key == "StartMenu7" || key == "PortCheatsTitle") return std::string("CHEATS");
+    if (key == "StartMenuOpt7") return std::string("PORT-ONLY CHEATS AND UNLOCK ACTIONS");
     // Port-only (checkpoint 132win11): the pause menu's Port Settings entry.
-    if (key == "StartMenu8") return std::string("Port Settings");
+    if (key == "StartMenu8") return std::string("PORT SETTINGS");
     if (key == "StartMenuOpt8") return std::string("Port-only settings");
     if (key.size() == 10 && key.compare(0, 9, "PortCheat") == 0 && key[9] >= '0' &&
         key[9] < static_cast<char>('0' + port_cheat_count))

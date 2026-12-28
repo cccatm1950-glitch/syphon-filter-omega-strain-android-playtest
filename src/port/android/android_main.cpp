@@ -8,6 +8,7 @@
 #include <unistd.h>
 #include <filesystem>
 #include <fstream>
+#include <iostream>
 #include <cmath>
 #include <algorithm>
 #include <array>
@@ -38,6 +39,10 @@ namespace fs = std::filesystem;
 // Accessed only on android_main's looper thread. Android lifecycle callbacks
 // update the active host before the frontend's next frame.
 omega::HostWindow* g_android_host = nullptr;
+omega::gfx::gles::AndroidEglContext* g_android_egl = nullptr;
+bool g_android_app_paused = false;
+bool g_android_surface_missing = false;
+omega::AndroidGamepadSettings g_android_gamepad_settings{};
 
 std::string get_data_root(android_app* app) {
     if (app && app->activity && app->activity->externalDataPath) {
@@ -111,10 +116,13 @@ std::uint16_t android_key_to_ds2(int key, std::size_t& pressure_index) {
     }
 }
 
-std::uint8_t android_axis_to_ds2(float value) {
-    constexpr float deadzone = 0.12F;
-    if (std::abs(value) < deadzone) value = 0.0F;
-    value = std::max(-1.0F, std::min(1.0F, value));
+std::uint8_t android_axis_to_ds2(float value, bool invert = false) {
+    const float deadzone = std::clamp(g_android_gamepad_settings.deadzone, 0.0F, 0.45F);
+    const float magnitude = std::abs(value);
+    if (magnitude <= deadzone) value = 0.0F;
+    else value = std::copysign((magnitude - deadzone) / (1.0F - deadzone), value);
+    if (invert) value = -value;
+    value = std::clamp(value * std::clamp(g_android_gamepad_settings.sensitivity, 0.25F, 2.0F), -1.0F, 1.0F);
     return static_cast<std::uint8_t>(std::lround((value + 1.0F) * 127.5F));
 }
 
@@ -171,40 +179,62 @@ bool handle_android_joystick_motion(AInputEvent* event) {
         value = std::max(0.0F, std::min(1.0F, value));
         return static_cast<std::uint8_t>(std::lround(value * 255.0F));
     };
-    omega::set_android_gamepad_axes(android_axis_to_ds2(lx), android_axis_to_ds2(ly),
-        android_axis_to_ds2(rx), android_axis_to_ds2(ry), trigger(lt), trigger(rt), dpad);
+    const float move_x = g_android_gamepad_settings.swap_sticks ? rx : lx;
+    const float move_y = g_android_gamepad_settings.swap_sticks ? ry : ly;
+    const float look_x = g_android_gamepad_settings.swap_sticks ? lx : rx;
+    const float look_y = g_android_gamepad_settings.swap_sticks ? ly : ry;
+    omega::set_android_gamepad_axes(android_axis_to_ds2(move_x), android_axis_to_ds2(move_y),
+        android_axis_to_ds2(look_x), android_axis_to_ds2(look_y, g_android_gamepad_settings.invert_look_y),
+        trigger(lt), trigger(rt), dpad);
     return true;
 }
 
-void handle_android_cmd(android_app*, int32_t command) {
+void handle_android_cmd(android_app* app, int32_t command) {
     if (command == APP_CMD_LOST_FOCUS || command == APP_CMD_PAUSE || command == APP_CMD_TERM_WINDOW) {
         release_android_touch();
         omega::clear_android_key_state();
     }
 
-    if (!g_android_host) return;
     switch (command) {
     case APP_CMD_GAINED_FOCUS:
-        g_android_host->simulate_focus(true);
+        if (g_android_host) g_android_host->simulate_focus(true);
         break;
     case APP_CMD_LOST_FOCUS:
-        g_android_host->simulate_focus(false);
+        if (g_android_host) g_android_host->simulate_focus(false);
         break;
     case APP_CMD_PAUSE:
-        g_android_host->set_application_paused(true);
+        g_android_app_paused = true;
+        if (g_android_host) g_android_host->set_application_paused(true);
         break;
     case APP_CMD_RESUME:
-        g_android_host->set_application_paused(false);
+        g_android_app_paused = false;
+        if (g_android_host) g_android_host->set_application_paused(g_android_surface_missing);
         break;
     case APP_CMD_TERM_WINDOW:
-        // The frontend must leave its render loop before EGL is detached.
-        g_android_host->request_close();
+        // Keep the game session and EGL context alive. The play loop drains
+        // pending render work before its deferred surface-suspension callback.
+        g_android_surface_missing = true;
+        if (g_android_host) g_android_host->set_application_paused(true);
+        break;
+    case APP_CMD_INIT_WINDOW:
+        // Recreate only the EGL window surface. The existing ES context and all
+        // game-owned GPU resources remain alive across ordinary app switching.
+        if (g_android_egl && app && app->window) {
+            try {
+                if (g_android_egl->attach(app->window)) g_android_surface_missing = false;
+            } catch (const std::exception& e) {
+                g_android_surface_missing = true;
+                LOGE("Android EGL surface resume failed: %s", e.what());
+            }
+        }
+        if (g_android_host)
+            g_android_host->set_application_paused(g_android_app_paused || g_android_surface_missing);
         break;
     default:
         break;
     }
 }
-enum class TouchRole : std::uint8_t { none, left_stick, right_stick, left_stick_click, right_stick_click, dpad, face, shoulders, menu };
+enum class TouchRole : std::uint8_t { none, left_stick, right_stick, left_stick_click, right_stick_click, dpad, face, shoulders, menu, layout_editor };
 struct AndroidTouchFinger {
     int id = -1;
     TouchRole role = TouchRole::none;
@@ -212,6 +242,7 @@ struct AndroidTouchFinger {
     float x = 0.0F, y = 0.0F, radius = 100.0F;
     std::uint16_t button = 0;
     std::size_t pressure = static_cast<std::size_t>(-1);
+    std::size_t layout_control = static_cast<std::size_t>(-1);
 };
 std::array<AndroidTouchFinger, 10> g_android_touch_fingers{};
 
@@ -219,8 +250,16 @@ void publish_android_touch_state() {
     omega::Ds2Pad pad{};
     omega::gfx::TouchOverlayState overlay{};
     bool axes_active = false;
-    const auto axis = [](float delta, float radius) {
-        const float v = std::max(-1.0F, std::min(1.0F, delta / radius));
+    const auto touch_settings = omega::gfx::touch_layout::get_settings();
+    const auto axis = [&](float delta, float radius) {
+        float v = std::max(-1.0F, std::min(1.0F, delta / radius));
+        const float deadzone = std::clamp(touch_settings.stick_deadzone, 0.0F, 0.45F);
+        const float magnitude = std::fabs(v);
+        if (magnitude <= deadzone) v = 0.0F;
+        else {
+            const float remapped = (magnitude - deadzone) / (1.0F - deadzone);
+            v = std::copysign(std::min(1.0F, remapped * std::clamp(touch_settings.stick_sensitivity, 0.25F, 2.0F)), v);
+        }
         return static_cast<std::uint8_t>(std::lround((v + 1.0F) * 127.5F));
     };
     for (const auto& finger : g_android_touch_fingers) {
@@ -254,56 +293,68 @@ void publish_android_touch_state() {
 void release_android_touch() {
     for (auto& finger : g_android_touch_fingers) finger = {};
     omega::clear_android_virtual_gamepad_state();
+    omega::gfx::set_android_touch_overlay_state({});
 }
-TouchRole touch_role_for(float x, float y, float width, float height) {
-    const float nx = x / std::max(1.0F, width);
-    const float ny = y / std::max(1.0F, height);
-    if (ny < 0.18F) return TouchRole::shoulders;
-    if (nx > 0.34F && nx < 0.66F && ny < 0.35F) return TouchRole::menu;
-    // Dedicated, visible L3/R3 tap targets sit just above the analog wells.
-    if (ny >= 0.59F && ny <= 0.74F && nx >= 0.32F && nx <= 0.44F)
-        return TouchRole::left_stick_click;
-    if (ny >= 0.59F && ny <= 0.74F && nx >= 0.56F && nx <= 0.68F)
-        return TouchRole::right_stick_click;
-    if (nx < 0.42F && ny < 0.56F) return TouchRole::dpad;
-    if (nx < 0.48F && ny >= 0.56F) return TouchRole::left_stick;
-    if (nx >= 0.52F && ny >= 0.56F) return TouchRole::right_stick;
-    return TouchRole::face;
-}
-void assign_touch_button(AndroidTouchFinger& finger, float x, float y, float width, float height) {
-    const float nx = x / std::max(1.0F, width);
-    const float ny = y / std::max(1.0F, height);
-    switch (finger.role) {
-    case TouchRole::dpad:
-        if (ny < 0.43F) { finger.button = omega::ds2::up; finger.pressure = omega::ds2::p_up; }
-        else if (ny > 0.49F) { finger.button = omega::ds2::down; finger.pressure = omega::ds2::p_down; }
-        else if (nx < 0.19F) { finger.button = omega::ds2::left; finger.pressure = omega::ds2::p_left; }
-        else { finger.button = omega::ds2::right; finger.pressure = omega::ds2::p_right; }
-        break;
-    case TouchRole::face:
-        if (ny < 0.36F) { finger.button = omega::ds2::triangle; finger.pressure = omega::ds2::p_triangle; }
-        else if (nx > 0.82F) { finger.button = omega::ds2::circle; finger.pressure = omega::ds2::p_circle; }
-        else if (ny > 0.49F) { finger.button = omega::ds2::cross; finger.pressure = omega::ds2::p_cross; }
-        else { finger.button = omega::ds2::square; finger.pressure = omega::ds2::p_square; }
-        break;
-    case TouchRole::shoulders:
-        // Four independent shoulder targets across the top edge: L2, L1, R1, R2.
-        if (nx < 0.25F) { finger.button = omega::ds2::l2; finger.pressure = omega::ds2::p_l2; }
-        else if (nx < 0.50F) { finger.button = omega::ds2::l1; finger.pressure = omega::ds2::p_l1; }
-        else if (nx < 0.75F) { finger.button = omega::ds2::r1; finger.pressure = omega::ds2::p_r1; }
-        else { finger.button = omega::ds2::r2; finger.pressure = omega::ds2::p_r2; }
-        break;
-    case TouchRole::left_stick_click:
-        finger.button = omega::ds2::l3;
-        break;
-    case TouchRole::right_stick_click:
-        finger.button = omega::ds2::r3;
-        break;
-    case TouchRole::menu:
-        finger.button = nx < 0.5F ? omega::ds2::select : omega::ds2::start;
-        break;
-    default: break;
-    }
+void assign_touch_target(AndroidTouchFinger& finger, float x, float y, float width, float height) {
+    using namespace omega::gfx::touch_layout;
+    const auto layout_settings = get_settings();
+    const float unit = std::min(width, height);
+    const float px = x;
+    const float py = y;
+    float best_distance = unit * unit * 0.0030F;
+    bool found = false;
+    const auto candidate = [&](Point point, TouchRole role, std::uint16_t button,
+                               std::size_t pressure, float radius) {
+        const float dx = px - point.x * width;
+        const float dy = py - point.y * height;
+        const float distance = dx * dx + dy * dy;
+        if (distance <= radius * radius && distance < best_distance) {
+            best_distance = distance;
+            finger.role = role;
+            finger.button = button;
+            finger.pressure = pressure;
+            found = true;
+        }
+    };
+    constexpr auto none = static_cast<std::size_t>(-1);
+    const float button_radius = unit * 0.052F * std::clamp(layout_settings.button_scale,control_scale_min,control_scale_max);
+    const float shoulder_radius = unit * 0.055F * std::clamp(layout_settings.bumper_scale,control_scale_min,control_scale_max);
+    const float menu_radius = unit * 0.050F * std::clamp(layout_settings.bumper_scale,control_scale_min,control_scale_max);
+    candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::dpad_up), TouchRole::dpad, omega::ds2::up, omega::ds2::p_up, button_radius);
+    candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::dpad_right), TouchRole::dpad, omega::ds2::right, omega::ds2::p_right, button_radius);
+    candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::dpad_down), TouchRole::dpad, omega::ds2::down, omega::ds2::p_down, button_radius);
+    candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::dpad_left), TouchRole::dpad, omega::ds2::left, omega::ds2::p_left, button_radius);
+    candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::face_triangle), TouchRole::face, omega::ds2::triangle, omega::ds2::p_triangle, button_radius);
+    candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::face_circle), TouchRole::face, omega::ds2::circle, omega::ds2::p_circle, button_radius);
+    candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::face_cross), TouchRole::face, omega::ds2::cross, omega::ds2::p_cross, button_radius);
+    candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::face_square), TouchRole::face, omega::ds2::square, omega::ds2::p_square, button_radius);
+    candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::shoulder_l2), TouchRole::shoulders, omega::ds2::l2, omega::ds2::p_l2, shoulder_radius);
+    candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::shoulder_l1), TouchRole::shoulders, omega::ds2::l1, omega::ds2::p_l1, shoulder_radius);
+    candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::shoulder_r1), TouchRole::shoulders, omega::ds2::r1, omega::ds2::p_r1, shoulder_radius);
+    candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::shoulder_r2), TouchRole::shoulders, omega::ds2::r2, omega::ds2::p_r2, shoulder_radius);
+    candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::left_stick_click), TouchRole::left_stick_click, omega::ds2::l3, none, button_radius);
+    candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::right_stick_click), TouchRole::right_stick_click, omega::ds2::r3, none, button_radius);
+    candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::select), TouchRole::menu, omega::ds2::select, none, menu_radius);
+    candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::start), TouchRole::menu, omega::ds2::start, none, menu_radius);
+    if (found) return;
+
+    const auto stick = [&](Point center, TouchRole role) {
+        const float cx = center.x * width;
+        const float cy = center.y * height;
+        const float dx = px - cx;
+        const float dy = py - cy;
+        const float radius = unit * 0.103F * std::clamp(layout_settings.stick_scale,control_scale_min,control_scale_max);
+        if (dx * dx + dy * dy <= radius * radius) {
+            finger.role = role;
+            finger.start_x = cx;
+            finger.start_y = cy;
+            finger.radius = unit * 0.0357F * std::clamp(layout_settings.stick_scale,control_scale_min,control_scale_max);
+            found = true;
+        }
+    };
+    stick(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::left_stick), TouchRole::left_stick);
+    if (!found) stick(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::right_stick), TouchRole::right_stick);
+    if (!found) finger.role = TouchRole::none;
 }
 int handle_android_input(android_app* app, AInputEvent* event) {
     const int type = AInputEvent_getType(event);
@@ -312,6 +363,11 @@ int handle_android_input(android_app* app, AInputEvent* event) {
         const int action = AKeyEvent_getAction(event);
         if (action != AKEY_EVENT_ACTION_DOWN && action != AKEY_EVENT_ACTION_UP) return 0;
         const bool down = action == AKEY_EVENT_ACTION_DOWN;
+        if (down && key == AKEYCODE_BACK && omega::gfx::android_touch_layout_edit_mode()) {
+            omega::gfx::set_android_touch_layout_edit_mode(false);
+            release_android_touch();
+            return 1;
+        }
         if (is_android_gamepad_source(AInputEvent_getSource(event))) {
             std::size_t pressure_index = static_cast<std::size_t>(-1);
             const std::uint16_t button = android_key_to_ds2(key, pressure_index);
@@ -348,28 +404,91 @@ int handle_android_input(android_app* app, AInputEvent* event) {
         const float y = AMotionEvent_getY(event, action_index);
         *finger = {};
         finger->id = id; finger->start_x = finger->x = x; finger->start_y = finger->y = y;
-        finger->role = touch_role_for(x, y, width, height);
-        finger->radius = std::min(width, height) * 0.18F;
-        assign_touch_button(*finger, x, y, width, height);
+        if (omega::gfx::android_touch_layout_edit_mode()) {
+            const bool another_drag = std::any_of(g_android_touch_fingers.begin(), g_android_touch_fingers.end(),
+                [&](const AndroidTouchFinger& active) { return active.id >= 0 && active.id != id && active.role == TouchRole::layout_editor; });
+            if (another_drag) { *finger = {}; return 1; }
+            for (auto& active : g_android_touch_fingers) if (active.id != id) active = {};
+            finger->role = TouchRole::none;
+            finger->button = 0;
+            finger->pressure = static_cast<std::size_t>(-1);
+            omega::clear_android_virtual_gamepad_state();
+            omega::gfx::set_android_touch_overlay_state({});
+            const float unit = std::min(width, height);
+            if (std::hypot(x - width*0.50F, y - height*0.055F) <= unit*0.060F) {
+                omega::gfx::set_android_touch_layout_edit_mode(false);
+                release_android_touch();
+                return 1;
+            }
+            const auto layout = omega::gfx::touch_layout::get_settings();
+            constexpr std::array<omega::gfx::touch_layout::Control, 18> controls{{
+                omega::gfx::touch_layout::Control::dpad_up, omega::gfx::touch_layout::Control::dpad_right,
+                omega::gfx::touch_layout::Control::dpad_down, omega::gfx::touch_layout::Control::dpad_left,
+                omega::gfx::touch_layout::Control::face_triangle, omega::gfx::touch_layout::Control::face_circle,
+                omega::gfx::touch_layout::Control::face_cross, omega::gfx::touch_layout::Control::face_square,
+                omega::gfx::touch_layout::Control::left_stick, omega::gfx::touch_layout::Control::right_stick,
+                omega::gfx::touch_layout::Control::left_stick_click, omega::gfx::touch_layout::Control::right_stick_click,
+                omega::gfx::touch_layout::Control::shoulder_l2, omega::gfx::touch_layout::Control::shoulder_l1,
+                omega::gfx::touch_layout::Control::shoulder_r1, omega::gfx::touch_layout::Control::shoulder_r2,
+                omega::gfx::touch_layout::Control::select, omega::gfx::touch_layout::Control::start
+            }};
+            float nearest_ratio = 1.0F;
+            for (std::size_t n=0; n<controls.size(); ++n) {
+                const auto point = omega::gfx::touch_layout::position(layout, controls[n]);
+                const float dx=x-point.x*width, dy=y-point.y*height;
+                const float d=dx*dx+dy*dy;
+                const float hit = unit * omega::gfx::touch_layout::editor_hit_radius_units(layout, controls[n]);
+                const float ratio = d / std::max(1.0F, hit * hit);
+                if (ratio < nearest_ratio) { nearest_ratio=ratio; finger->layout_control=n; }
+            }
+            if (finger->layout_control != static_cast<std::size_t>(-1)) finger->role=TouchRole::layout_editor;
+            else { *finger={}; }
+            return 1;
+        }
+        assign_touch_target(*finger, x, y, width, height);
         publish_android_touch_state();
         return 1;
     }
     if (action == AMOTION_EVENT_ACTION_MOVE) {
         const std::size_t count = AMotionEvent_getPointerCount(event);
+        const bool editing = omega::gfx::android_touch_layout_edit_mode();
+        auto layout = omega::gfx::touch_layout::get_settings();
+        const float unit = static_cast<float>(std::min(width, height));
+        bool layout_moved = false;
         for (std::size_t i = 0; i < count; ++i) {
             if (auto* finger = find_finger(AMotionEvent_getPointerId(event, i))) {
                 finger->x = AMotionEvent_getX(event, i);
                 finger->y = AMotionEvent_getY(event, i);
+                if (editing && finger->role == TouchRole::layout_editor &&
+                    finger->layout_control < layout.positions.size()) {
+                    auto& point = layout.positions[finger->layout_control];
+                    const auto control = static_cast<omega::gfx::touch_layout::Control>(finger->layout_control);
+                    const float margin = omega::gfx::touch_layout::visual_radius_units(layout, control) + 0.008F;
+                    const float x_margin = margin * unit / std::max(1.0F, width);
+                    const float y_margin = margin * unit / std::max(1.0F, height);
+                    point.x = std::clamp(finger->x/width, x_margin, 1.0F-x_margin);
+                    point.y = std::clamp(finger->y/height, y_margin, 1.0F-y_margin);
+                    layout_moved = true;
+                }
             }
         }
-        publish_android_touch_state();
+        if (layout_moved) omega::gfx::touch_layout::set_settings(layout);
+        else if (!editing) publish_android_touch_state();
         return 1;
     }
     if (action == AMOTION_EVENT_ACTION_UP || action == AMOTION_EVENT_ACTION_POINTER_UP) {
         if (action_index < AMotionEvent_getPointerCount(event)) {
-            if (auto* finger = find_finger(AMotionEvent_getPointerId(event, action_index))) *finger = {};
+            if (auto* finger = find_finger(AMotionEvent_getPointerId(event, action_index))) {
+                const bool layout_drag = finger->role == TouchRole::layout_editor;
+                *finger = {};
+                if (layout_drag) omega::gfx::touch_layout::set_settings_from_editor(omega::gfx::touch_layout::get_settings());
+                else if (omega::gfx::android_touch_layout_edit_mode()) {
+                    omega::clear_android_virtual_gamepad_state();
+                    omega::gfx::set_android_touch_overlay_state({});
+                }
+            }
         }
-        publish_android_touch_state();
+        if (!omega::gfx::android_touch_layout_edit_mode()) publish_android_touch_state();
         return 1;
     }
     if (action == AMOTION_EVENT_ACTION_CANCEL) { release_android_touch(); return 1; }
@@ -405,6 +524,16 @@ std::string find_iso(const std::string& data_root) {
     return {};
 }
 }  // namespace
+
+namespace omega {
+void set_android_active_host(HostWindow* host) { g_android_host = host; }
+void set_android_gamepad_settings(const AndroidGamepadSettings& settings) {
+    g_android_gamepad_settings.deadzone = std::clamp(settings.deadzone, 0.0F, 0.45F);
+    g_android_gamepad_settings.sensitivity = std::clamp(settings.sensitivity, 0.25F, 2.0F);
+    g_android_gamepad_settings.invert_look_y = settings.invert_look_y;
+    g_android_gamepad_settings.swap_sticks = settings.swap_sticks;
+}
+}  // namespace omega
 
 extern "C" void android_main(struct android_app* app) {
     app->onInputEvent = handle_android_input;
@@ -455,14 +584,12 @@ extern "C" void android_main(struct android_app* app) {
         LOGI("ISO validation and game-data preparation completed");
         write_startup_diagnostic(data_root, "ISO validation and game-data preparation completed");
 
-        // Keep EGL and the native window on android_main's looper thread. The
-        // HostWindow is destroyed before its EGL surface whenever Android
-        // removes or replaces the native window.
+        // The play host owns the complete front-end -> level setup -> gameplay ->
+        // level teardown -> front-end sequence. Android supplies its EGL display
+        // and lifecycle pump, then delegates the selected mission to that host.
         omega::gfx::gles::AndroidEglContext egl;
+        g_android_egl = &egl;
         ANativeWindow* attached_window = nullptr;
-        std::unique_ptr<omega::HostWindow> host;
-        std::unique_ptr<omega::FrontendApp> frontend;
-        bool frontend_finished = false;
         while (!app->destroyRequested) {
             int events = 0;
             android_poll_source* source = nullptr;
@@ -472,13 +599,11 @@ extern "C" void android_main(struct android_app* app) {
 
             if (app->window != attached_window) {
                 g_android_host = nullptr;
-                frontend.reset();
-                frontend_finished = false;
-                host.reset();
                 egl.detach();
                 attached_window = app->window;
                 if (attached_window) {
                     if (egl.attach(attached_window)) {
+                        g_android_surface_missing = false;
                         write_startup_diagnostic(data_root, "EGL initialized and native window attached");
                         omega::AndroidWindowDisplay window_display;
                         window_display.display = omega::gfx::create_android_window_display(egl);
@@ -498,33 +623,54 @@ extern "C" void android_main(struct android_app* app) {
                                 break;
                             }
                         };
+                        window_display.suspend_surface = [&egl]() {
+                            if (g_android_surface_missing) egl.detach();
+                        };
                         omega::set_android_window_display(std::move(window_display));
-                        host = std::make_unique<omega::HostWindow>();
-                        g_android_host = host.get();
-                        omega::FrontendOptions frontend_options;
-                        frontend_options.iso = iso;
-                        frontend_options.card_folder = fs::path(data_root) / "cards";
-                        frontend_options.port_settings = fs::path(data_root) / "port_settings.ini";
-                        frontend_options.host = host.get();
-                        frontend_options.audio = false;  // Android audio output is not implemented yet.
-                        frontend_options.vsync = true;
-                        frontend_options.frame_pacing = true;
-                        frontend = std::make_unique<omega::FrontendApp>(disc, frontend_options);
-                        write_startup_diagnostic(data_root, "Starting native frontend");
-                        LOGI("Android EGL window attached: %ux%u (%s); starting native frontend",
+
+                        // Reuse the same complete, tested argument synthesis as the desktop
+                        // launcher. The play host requires graph, tuning, and player-part data
+                        // in addition to the ISO; passing only --iso/--frontend exits before
+                        // the front end can render. Hidden suppresses --audio-out because the
+                        // Android audio backend is not implemented yet.
+                        omega::launcher::Options launch_options;
+                        launch_options.iso = fs::path(iso);
+                        launch_options.hidden = false;
+                        launch_options.dialogs = false;
+                        const auto play_arguments = omega::launcher::play_arguments(
+                            fs::path(iso), files, launch_options);
+                        std::vector<std::wstring> arguments{L"omega-strain"};
+                        arguments.insert(arguments.end(), play_arguments.begin(), play_arguments.end());
+                        std::vector<wchar_t*> argv;
+                        argv.reserve(arguments.size());
+                        for (auto& argument : arguments) argv.push_back(argument.data());
+
+                        write_startup_diagnostic(data_root, "Starting native front-end and gameplay runtime");
+                        LOGI("Android EGL window attached: %ux%u (%s); starting complete play host",
                              egl.width(), egl.height(), egl.description().c_str());
-                        const omega::FrontendResult frontend_result = frontend->run();
-                        frontend_finished = true;
-                        write_startup_diagnostic(data_root, "Native frontend returned from run loop");
-                        if (frontend_result.level) {
-                            LOGI("Frontend reached level handoff: %s; in-level runtime is not connected yet",
-                                 frontend_result.level->c_str());
-                        } else if (frontend_result.closed) {
-                            LOGI("Frontend closed by the Android host window");
-                        } else {
-                            LOGI("Frontend ended after %lld frames",
-                                 static_cast<long long>(frontend_result.frames));
-                        }
+                        // Capture the native host's own diagnostics. Its top-level exception
+                        // handler writes the actionable failure to stderr; without this file
+                        // Android's startup log only reports the generic non-zero exit code.
+                        std::ofstream runtime_log(data_root + "/native-runtime.log", std::ios::trunc);
+                        // Persist each diagnostic line immediately. If mission startup stalls or
+                        // Android terminates the native activity, buffered stdout must not hide
+                        // the last completed initialization step from the device log.
+                        runtime_log.setf(std::ios::unitbuf);
+                        auto* previous_out = std::cout.rdbuf(runtime_log.rdbuf());
+                        auto* previous_err = std::cerr.rdbuf(runtime_log.rdbuf());
+                        const auto previous_out_flags = std::cout.flags();
+                        std::cout.setf(std::ios::unitbuf);
+                        const int result = omega_play_entry(static_cast<int>(argv.size()), argv.data());
+                        std::cout.flush();
+                        std::cerr.flush();
+                        std::cout.rdbuf(previous_out);
+                        std::cerr.rdbuf(previous_err);
+                        std::cout.flags(previous_out_flags);
+                        runtime_log.flush();
+                        LOGI("Android play host returned with status %d", result);
+                        write_startup_diagnostic(data_root, result == 0
+                            ? "Native play host returned" : "ERROR: Native play host returned a failure status; see native-runtime.log");
+                        g_android_host = nullptr;
                     } else {
                         LOGE("Android EGL attach failed; will retry when the window is available");
                         attached_window = nullptr;
@@ -533,24 +679,8 @@ extern "C" void android_main(struct android_app* app) {
                     LOGI("Android EGL window detached");
                 }
             }
-
-            if (host && !frontend_finished) {
-                try {
-                    host->present();
-                } catch (const std::exception& e) {
-                    LOGE("Android EGL present failed; waiting for window recreation: %s", e.what());
-                    g_android_host = nullptr;
-                    frontend.reset();
-                    frontend_finished = false;
-                    host.reset();
-                    egl.detach();
-                    attached_window = nullptr;
-                }
-            }
         }
         g_android_host = nullptr;
-        frontend.reset();
-        host.reset();
         egl.detach();
         LOGI("Android native window loop stopped");
     } catch (const std::exception& e) {

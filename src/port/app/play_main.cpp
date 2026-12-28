@@ -1,3 +1,7 @@
+#if defined(__ANDROID__)
+#include "../android/android_input.hpp"
+#include "../android/gfx_gles_android.hpp"
+#endif
 #include "controller_script_target.hpp"
 #include "play_headshot_hud.hpp"
 // omega_play: Windows diagnostic sandbox. One locally controlled character on
@@ -3995,7 +3999,12 @@ __declspec(dllexport) int AmdPowerXpressRequestHighPerformance=1;
 static int play_main(int argc,wchar_t** argv){
     try{
         enable_ps2_denormal_flush();
-        fs::path iso,manifest_path,female_manifest_path,tuning_path,script_path,next_level_script_path,next_level_pilot_path,next_level_record_path,frames_hold_file,output,navigation_tuning_path,audio_wav_path,pilot_path,record_path,collision_dump_path;bool audio_out=false;
+        fs::path iso,manifest_path,female_manifest_path,tuning_path,script_path,next_level_script_path,next_level_pilot_path,next_level_record_path,frames_hold_file,output,navigation_tuning_path,audio_wav_path,pilot_path,record_path,collision_dump_path;bool audio_out=
+#ifdef OMEGA_ANDROID
+            true;
+#else
+            false;
+#endif
         bool hotbox_list=false;bool npc_trace=false;   // --npc-trace: active NPC positions in trace.json (diagnostic)
         bool foot_trace=false;   // --foot-trace: the player's feet and ground contacts in trace.json (diagnostic)
         struct DiagnosticMoveToNode{unsigned frame{};std::uint32_t actor_id{},node_id{};bool teleport{};};
@@ -4554,6 +4563,8 @@ std::optional<std::uint32_t> mods_texture_cap_flag;   // --mods-texture-cap <MB>
             return run_card_command(*card_command,std::cout,summary);
         }
         FrontendOptions frontend_options;
+        // Android uses the same real-time OpenSL ES output device as gameplay.
+        // Keep front-end audio enabled so boot and mission PSS movies can submit PCM.
         if(frontend){
             if(iso.empty())throw std::runtime_error("--frontend needs --iso");
             if(frontend_hidden&&frontend_script.empty())throw std::runtime_error("--frontend-hidden needs --frontend-script");
@@ -4982,9 +4993,78 @@ std::optional<std::uint32_t> mods_texture_cap_flag;   // --mods-texture-cap <MB>
                 if(host_window)host_window->set_native_resolution(display.resolution==InternalResolution::native);
                 vsync_on=s.vsync;
                 apply_window_hotkeys(s,false);   // 134ui1
+#if defined(__ANDROID__)
+                const auto read_gamepad_float = [&](const char* key, float fallback) {
+                    const auto raw = port_setting_value(s, key);
+                    if (!raw) return fallback;
+                    try { return std::stof(*raw); } catch (...) { return fallback; }
+                };
+                AndroidGamepadSettings gamepad;
+                gamepad.deadzone = read_gamepad_float("gamepad_deadzone", 0.12F);
+                gamepad.sensitivity = read_gamepad_float("gamepad_sensitivity", 1.0F);
+                gamepad.invert_look_y = port_setting_value(s, "gamepad_invert_look_y").value_or("0") == "1";
+                gamepad.swap_sticks = port_setting_value(s, "gamepad_swap_sticks").value_or("0") == "1";
+                set_android_gamepad_settings(gamepad);
+                auto touch = gfx::touch_layout::get_settings();
+                touch.button_scale = std::clamp(read_gamepad_float("touch_button_scale", 1.0F), 0.65F, 1.50F);
+                touch.stick_scale = std::clamp(read_gamepad_float("touch_stick_scale", 1.0F), 0.65F, 1.50F);
+                touch.bumper_scale = std::clamp(read_gamepad_float("touch_bumper_scale", 1.35F), 0.65F, 1.50F);
+                touch.opacity = read_gamepad_float("touch_opacity", 1.0F);
+                touch.stick_deadzone = read_gamepad_float("touch_stick_deadzone", 0.12F);
+                touch.stick_sensitivity = read_gamepad_float("touch_stick_sensitivity", 1.0F);
+                for (std::size_t i = 0; i < touch.positions.size(); ++i) {
+                    const std::string prefix = "touch_pos_" + std::to_string(i);
+                    const auto read_position = [&](const std::string& key, float fallback) {
+                        const auto raw = port_setting_value(s, key);
+                        if (!raw) return fallback;
+                        try { const float value = std::stof(*raw); return std::isfinite(value) ? std::clamp(value, 0.035F, 0.965F) : fallback; }
+                        catch (...) { return fallback; }
+                    };
+                    touch.positions[i].x = read_position(prefix + "_x", touch.positions[i].x);
+                    touch.positions[i].y = read_position(prefix + "_y", touch.positions[i].y);
+                }
+                touch.button_scale = std::clamp(touch.button_scale, 0.65F, 1.5F);
+                touch.stick_scale = std::clamp(touch.stick_scale, 0.65F, 1.5F);
+                touch.bumper_scale = std::clamp(touch.bumper_scale, 0.65F, 1.75F);
+                touch.opacity = std::clamp(touch.opacity, 0.2F, 1.0F);
+                touch.stick_deadzone = std::clamp(touch.stick_deadzone, 0.0F, 0.45F);
+                touch.stick_sensitivity = std::clamp(touch.stick_sensitivity, 0.25F, 2.0F);
+                gfx::touch_layout::set_settings(touch);
+#endif
             }catch(const std::exception& e){std::cerr<<"Port Settings page (port-only): "<<e.what()<<"\n";}
         };
+#if defined(__ANDROID__)
+        gfx::touch_layout::set_layout_changed_callback([settings_store](const gfx::touch_layout::Settings& layout) {
+            PortSettings saved = settings_store->read();
+            for (std::size_t i = 0; i < layout.positions.size(); ++i) {
+                const std::string prefix = "touch_pos_" + std::to_string(i);
+                set_port_setting(saved, prefix + "_x", std::to_string(layout.positions[i].x));
+                set_port_setting(saved, prefix + "_y", std::to_string(layout.positions[i].y));
+            }
+            settings_store->write(saved);
+        });
+        page_hooks.touch_layout_editor = [] { gfx::set_android_touch_layout_edit_mode(true); };
+        page_hooks.touch_layout_reset = [] {
+            auto defaults = gfx::touch_layout::Settings{};
+            const auto current = gfx::touch_layout::get_settings();
+            defaults.button_scale = current.button_scale;
+            defaults.stick_scale = current.stick_scale;
+            defaults.bumper_scale = current.bumper_scale;
+            defaults.opacity = current.opacity;
+            defaults.stick_deadzone = current.stick_deadzone;
+            defaults.stick_sensitivity = current.stick_sensitivity;
+            gfx::touch_layout::set_settings_from_editor(defaults);
+        };
+#endif
         PortSettingsPage settings_page(settings_store,page_hooks);
+#if defined(__ANDROID__)
+        settings_page.set_frame_overlay_supported(false);
+        settings_page.set_pc_rows(false);  // no desktop mouse, keyboard-binding, or renderer controls on Android
+        settings_page.set_platform_tags_supported(false);  // online lobby/roster tags are unavailable on Android
+        settings_page.set_gamepad_settings_supported(true);
+        settings_page.set_touch_settings_supported(true);
+        page_hooks.changed(settings_store->read());  // apply persisted physical-controller preferences at startup
+#endif
 #if defined(__vita__) || defined(OMEGA_PS5)
         settings_page.set_pc_rows(false);   // fixed-screen console builds have no desktop-only rows or key pages
 #endif
@@ -5016,7 +5096,9 @@ std::optional<std::uint32_t> mods_texture_cap_flag;   // --mods-texture-cap <MB>
         frontend_options.lan_mod_policy=lan_mod_policy;  // port-only (132md5)
         if(fullscreen_flag&&frontend_only&&frontend_hidden)std::cout<<"Host window (port-only): --fullscreen ignored (no visible window)\n";
         if(frontend_only){
+            #if !defined(OMEGA_ANDROID)
             if(!fs::is_regular_file("config/disc_us.json"))throw std::runtime_error("Run the sandbox from the repository root");
+#endif
             std::cout<<"Verifying the complete ISO...\n";
             auto stream=open_verified_iso(iso,OMEGA_ISO_SIZE,OMEGA_ISO_SHA256);
             DiscImage disc(stream,OMEGA_ISO_SIZE);
@@ -5098,7 +5180,9 @@ std::optional<std::uint32_t> mods_texture_cap_flag;   // --mods-texture-cap <MB>
             if(!mission_scripts)throw std::runtime_error("--test-audio-device needs --mission-scripts (the sound layer is built with the script host)");
             (void)audio::parse_audio_device_events(test_audio_device);   // a malformed list fails before the level load
         }
-        if(!fs::is_regular_file("config/disc_us.json"))throw std::runtime_error("Run the sandbox from the repository root");
+        #if !defined(OMEGA_ANDROID)
+            if(!fs::is_regular_file("config/disc_us.json"))throw std::runtime_error("Run the sandbox from the repository root");
+#endif
 
         std::ifstream tuning_stream(tuning_path);if(!tuning_stream)throw std::runtime_error("Cannot read tuning");
         const auto tuning=read_actor_animation_tuning(tuning_stream);
@@ -5177,8 +5261,20 @@ std::optional<std::uint32_t> mods_texture_cap_flag;   // --mods-texture-cap <MB>
             // TIM0 events keep waking the DME thread on a background pump (LanNetCore::start_load_pump).
             bind_network_level();
             // Checkpoint 126c: 001350e0's loading screen (00166430) runs on its thread while the level loads.
-            LoadingHostOptions loading_options;loading_options.hidden=frontend_hidden;
-            loading_options.capture_dir=frontend_capture;loading_options.host=host_window.get();
+            LoadingHostOptions loading_options;
+#ifdef OMEGA_ANDROID
+            // EGL contexts are thread-affine. The loading screen runs on its own
+            // host thread, while Android's gameplay EGL context belongs to the
+            // activity thread. Until an explicit EGL context-transfer path exists,
+            // keep the Android loading screen off the window to avoid stealing the
+            // activity's current context during the front-end -> mission handoff.
+            loading_options.hidden=true;
+            loading_options.host=nullptr;
+#else
+            loading_options.hidden=frontend_hidden;
+            loading_options.host=host_window.get();
+#endif
+            loading_options.capture_dir=frontend_capture;
             loading_options.test_device_lost_sweep=loading_sweep_frame;loading_options.capture_frame=loading_capture_frame;
             loading_host=std::make_unique<LoadingScreenHost>(build_loading_screen(disc,mission),mission,loading_options);
         }
@@ -5223,8 +5319,17 @@ std::optional<std::uint32_t> mods_texture_cap_flag;   // --mods-texture-cap <MB>
                 if(fs::exists(output))throw std::runtime_error("The next level's output folder "+output.string()+" must be new");
             }
             host_window->log_handoff("front end hand-off to "+mission+" (loading screen)");
-            LoadingHostOptions loading_options;loading_options.hidden=frontend_hidden;
-            loading_options.capture_dir=frontend_capture;loading_options.host=frontend_hidden?nullptr:host_window.get();
+            LoadingHostOptions loading_options;
+#ifdef OMEGA_ANDROID
+            // The loading-screen host is a separate thread; Android GLES remains
+            // bound to the activity thread until explicit context transfer is added.
+            loading_options.hidden=true;
+            loading_options.host=nullptr;
+#else
+            loading_options.hidden=frontend_hidden;
+            loading_options.host=frontend_hidden?nullptr:host_window.get();
+#endif
+            loading_options.capture_dir=frontend_capture;
             loading_options.test_device_lost_sweep=loading_sweep_frame;loading_options.capture_frame=loading_capture_frame;
             loading_host=std::make_unique<LoadingScreenHost>(build_loading_screen(disc,mission),mission,loading_options);
             ++level_pass;
@@ -9458,7 +9563,7 @@ std::set<std::uint32_t> lan_joiner_authored;   // 134lt9: the joiner's authored 
                         play_particles->assets.emplace(e.id,particle::ParticleAsset(id));
                         play_particles->event_assets.emplace_back(e.id,e.asset);
                     }
-                    if(weapon_models&&materials){
+                    if(materials){
                         // Checkpoint 131c: the level load runs 004089f0(0053bb90, "%s\COMMON\SPECFX.HOG") after the PLR and
                         // NIE loads: each named effect is requested (00398070) and each decal TDX loaded from SPECFX.HOG
                         // (00380a40 keys its textures by name: a name already loaded keeps its handle, the host slot).
@@ -11798,8 +11903,24 @@ std::set<std::uint32_t> lan_joiner_authored;   // 134lt9: the joiner's authored 
                 OMEGA_ZONE_LAP(zone_lap,"load.zone_counts");
                 const auto for_good=apply_generator_load_presence(*generator_world,population,*zone_map,&generator_for_good);
                 std::cout<<"Generators present for good (no region object, 002214b0): "<<for_good<<"\n";
-                const auto start_requests=zone_tracker->update(actor_position_e0(sim),sim.component());
+                const auto start_position=actor_position_e0(sim);
+                const auto start_camera=sim.component();
+                const auto start_requests=zone_tracker->update(start_position,start_camera);
                 print_zone_requests(start_requests,*zone_map,*zone_tracker,population,sim,"at level start");
+                {
+                    const auto& z=zone_map->zones().at(zone_tracker->zone());
+                    std::size_t present_terrain=0;
+                    for(const auto& t:population.terrain)present_terrain+=zone_tracker->present(t.id);
+                    std::cout<<"Zone tracker diagnostic (level start): actor ("<<start_position[0]<<", "<<start_position[1]<<", "<<start_position[2]
+                        <<"), camera ("<<start_camera[0]<<", "<<start_camera[1]<<", "<<start_camera[2]<<"), selected "<<z.key
+                        <<" bounds ["<<z.min[0]<<", "<<z.min[1]<<", "<<z.min[2]<<"]..["<<z.max[0]<<", "<<z.max[1]<<", "<<z.max[2]
+                        <<"], "<<z.members.size()<<" listed members, "<<present_terrain<<"/"<<population.terrain.size()<<" terrain pieces present\n";
+                    std::cout<<"Zone tracker diagnostic: present terrain IDs:";
+                    for(const auto& t:population.terrain)if(zone_tracker->present(t.id))std::cout<<" "<<t.id;
+                    std::cout<<"\nZone tracker diagnostic: selected zone members:";
+                    for(const auto key:z.members)if(key)std::cout<<" "<<key;
+                    std::cout<<"\n";
+                }
                 start_light_requests=start_requests;
                 // A GOB's +2d is its zone membership's presence, +2c the script's Enable / Disable; +2e stays 0.
                 *gob_eligible=[&zone_tracker,&mission_host,&population](std::uint64_t o){
@@ -15714,7 +15835,18 @@ std::set<std::uint32_t> lan_joiner_authored;   // 134lt9: the joiner's authored 
         // device / swap chain queue the GPU submission and the present to a render thread one frame behind
         // (gfx_render_thread.hpp). display.render_thread false (--render-thread 0 / render_thread=0) keeps the old
         // single-threaded order: the window's display unwrapped.
-        const bool render_threaded=display.render_thread;   // fixed for the level
+        // Android GLES contexts are thread-affine. The front end renders on the
+        // activity thread, so queuing gameplay submission/present to the separate
+        // render thread would call EGLSwapBuffers from a thread that does not own
+        // the current EGL context. Keep Android gameplay rendering inline until
+        // the GLES backend has an explicit context-transfer/shared-context design.
+#if defined(OMEGA_ANDROID)
+        const bool render_threaded=false;
+        if(display.render_thread)
+            std::cout<<"Render thread (Android): disabled; GLES context remains on the activity thread\n";
+#else
+        const bool render_threaded=display.render_thread;
+#endif
         gfx::RenderThread render_thread(render_threaded);
 #ifdef __vita__
         // 132vp1 (research/VITA.md "Playability, memory and coverage"): overlay_images copies the parts' images
@@ -17060,6 +17192,12 @@ std::set<std::uint32_t> lan_joiner_authored;   // 134lt9: the joiner's authored 
             if(!application_pause_shown){
                 application_pause_shown=true;
                 render_thread.drain();
+#ifdef OMEGA_ANDROID
+                // Android may destroy its native window while the activity is
+                // backgrounded. Drain GL work first, then release only the EGL
+                // surface; the EGL context and gameplay state stay resident.
+                window.suspend_surface();
+#endif
                 window.want_mouse_capture(false);
                 if(session_gamepad)session_gamepad->set_vibration(false,0);
                 apply_window_mute(true);
@@ -17069,6 +17207,14 @@ std::set<std::uint32_t> lan_joiner_authored;   // 134lt9: the joiner's authored 
             {
                 const auto paused_at=std::chrono::steady_clock::now();
                 while(window.application_paused()&&!window.close_requested()){
+#ifdef OMEGA_ANDROID
+                    // Resume and new-window commands are delivered on this same
+                    // looper; keep pumping while paused so the session can wake.
+                    window.pump_events();
+                    // TERM_WINDOW can arrive after PAUSE; re-check after each
+                    // dispatch so the EGL surface is released only after GL drain.
+                    window.suspend_surface();
+#endif
                     Sleep(16);
                     // 134ui1 test: a --test-window-key pause resumes by itself (no one is there to press the key again).
                     if(!test_window_keys_posted.empty()&&std::chrono::steady_clock::now()-paused_at>std::chrono::milliseconds(300)){
@@ -17162,6 +17308,12 @@ std::set<std::uint32_t> lan_joiner_authored;   // 134lt9: the joiner's authored 
             });
         };
         while(running){
+#ifdef OMEGA_ANDROID
+            // The frontend has its own looper pump, but gameplay owns a separate
+            // frame loop. Dispatch Android touch, controller and lifecycle events
+            // here before sampling the pad and keyboard for this frame.
+            window.pump_events();
+#endif
             MSG message{};
             while(PeekMessageW(&message,nullptr,0,0,PM_REMOVE)){if(message.message==WM_QUIT){running=false;break;}
                 TranslateMessage(&message);DispatchMessageW(&message);}
@@ -18658,6 +18810,11 @@ std::set<std::uint32_t> lan_joiner_authored;   // 134lt9: the joiner's authored 
                             // One pass of the loop's tail: 0037a9f0's flip of the frame (cleared; the canvas +5c when
                             // `canvas`), the brightness quad +1d0 and the fade quad +1d4 = `alpha` (0025e5b0's last store).
                             const auto debrief_frame=[&](bool canvas,std::uint8_t alpha){
+#ifdef OMEGA_ANDROID
+                                // The debrief has its own frame loop; dispatch Android touch,
+                                // gamepad and lifecycle events here just as the main play loop does.
+                                window.pump_events();
+#endif
                                 if(debrief_frames>=20000)throw std::runtime_error("00134110: the debrief did not end in 20000 frames");
                                 if(debrief_test_minimize&&std::int64_t(debrief_frames)==(*debrief_test_minimize)[0])
                                     window.simulate_minimized(true);
@@ -19720,7 +19877,6 @@ std::set<std::uint32_t> lan_joiner_authored;   // 134lt9: the joiner's authored 
                             <<" (actor slot "<<notice.actor<<") at frame "<<frame<<(handled?": script handler":": no script handler")<<"\n";
                     }
                 }
-                actor_batch.deliver_through(std::numeric_limits<std::uint64_t>::max());
                 };
                 // Hold the pathed snapshot while the other local families take
                 // theirs and deliver. Lift/NI-generated door messages stay pending.
@@ -20005,6 +20161,9 @@ std::set<std::uint32_t> lan_joiner_authored;   // 134lt9: the joiner's authored 
                     }
                     combat_session->begin_frame(combat_input);
                 }
+                // ActorWorld delivery belongs after CombatPlaySession::begin_frame:
+                // backpack receiver 00254600 reads the live pickup/menu input for this frame.
+                actor_batch.deliver_through(std::numeric_limits<std::uint64_t>::max());
                 // Checkpoint 132pw3 (port-only, research/COOP.md "Up to 3 CPU partners"): the driver below runs once per partner, with
                 // that partner's state swapped in (coop_swap). Partner k's follow goal keeps clear of the lower-numbered partners'
                 // places, follow goals and route points (CoopFollowConfig::avoid), so the partners spread out behind the player.
@@ -22771,7 +22930,18 @@ std::set<std::uint32_t> lan_joiner_authored;   // 134lt9: the joiner's authored 
                 if(finish_level_end())break;
                 // The render pass 00132e50 runs the zone tracker (0013d8a0) after the frame's update.
                 if(zone_tracker){
-                    auto zone_requests=zone_tracker->update(actor_position_e0(sim),sim.component());
+                    const auto previous_zone=zone_tracker->zone();
+                    const auto zone_position=actor_position_e0(sim);
+                    const auto zone_camera=sim.component();
+                    auto zone_requests=zone_tracker->update(zone_position,zone_camera);
+                    if(frame<=56||zone_tracker->zone()!=previous_zone){
+                        std::size_t present_terrain=0;
+                        for(const auto& t:population.terrain)present_terrain+=zone_tracker->present(t.id);
+                        const auto& z=zone_map->zones().at(zone_tracker->zone());
+                        std::cout<<"Zone tracker diagnostic (frame "<<frame<<"): actor ("<<zone_position[0]<<", "<<zone_position[1]<<", "<<zone_position[2]
+                            <<"), camera ("<<zone_camera[0]<<", "<<zone_camera[1]<<", "<<zone_camera[2]<<"), selected "<<z.key
+                            <<", "<<zone_requests.size()<<" requests, "<<present_terrain<<"/"<<population.terrain.size()<<" terrain pieces present\n";
+                    }
                     // 134lt18: the requests of a test teleport's early tracker run (PORT-ONLY, test_teleport) are applied here, first.
                     zone_requests.insert(zone_requests.begin(),teleport_zone_requests.begin(),teleport_zone_requests.end());
                     teleport_zone_requests.clear();

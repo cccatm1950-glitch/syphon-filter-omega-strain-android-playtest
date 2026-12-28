@@ -59,10 +59,25 @@ void AndroidEglContext::make_current(){
  check(eglMakeCurrent(display_,surface_,surface_,context_),"eglMakeCurrent");
 }
 bool AndroidEglContext::swap_buffers(){
- if(!attached())return false;
+ if(!attached())throw std::runtime_error("Android EGL: swap requested without an attached surface");
+ // Android may leave another context current after lifecycle or platform callbacks.
+ // Reassert this window's context on the calling (activity) thread before presenting.
+ if(eglGetCurrentContext()!=context_ || eglGetCurrentSurface(EGL_DRAW)!=surface_){
+  if(eglMakeCurrent(display_,surface_,surface_,context_)!=EGL_TRUE){
+   const EGLint e=eglGetError();
+   throw std::runtime_error(error_text("eglMakeCurrent before present",e));
+  }
+ }
  if(eglSwapBuffers(display_,surface_)==EGL_TRUE)return true;
  const EGLint e=eglGetError();
- if(e==EGL_BAD_SURFACE||e==EGL_BAD_NATIVE_WINDOW||e==EGL_CONTEXT_LOST)return false;
- throw std::runtime_error(error_text("eglSwapBuffers",e));
+ EGLint surface_width=0,surface_height=0;
+ const bool query_ok=eglQuerySurface(display_,surface_,EGL_WIDTH,&surface_width)==EGL_TRUE &&
+                     eglQuerySurface(display_,surface_,EGL_HEIGHT,&surface_height)==EGL_TRUE;
+ const char* state=e==EGL_BAD_SURFACE?"bad surface":
+                   e==EGL_BAD_NATIVE_WINDOW?"bad native window":
+                   e==EGL_CONTEXT_LOST?"context lost":"present failed";
+ throw std::runtime_error(error_text("eglSwapBuffers",e)+" ("+state+
+  ", current_context="+(eglGetCurrentContext()==context_?std::string("yes"):std::string("no"))+
+  ", surface_size="+(query_ok?std::to_string(surface_width)+"x"+std::to_string(surface_height):std::string("unavailable"))+")");
 }
 }

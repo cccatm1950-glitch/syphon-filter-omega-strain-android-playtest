@@ -8,6 +8,7 @@ enable_language(C)
 add_library(omega_android_platform STATIC
     "${ANDROID_NDK}/sources/android/native_app_glue/android_native_app_glue.c"
     src/port/ps5/frame_pacer_ps5.cpp
+    src/port/android/audio_device_android.cpp
     src/port/android/iso_verify_android.cpp
     src/port/android/crash_report_android.cpp
     src/port/android/android_platform.cpp
