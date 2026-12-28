@@ -3,6 +3,7 @@
 #include "gfx_device.hpp"
 #include <array>
 #include <cstdint>
+#include <functional>
 
 namespace omega::gfx::touch_layout {
 struct Point { float x; float y; };
@@ -45,6 +46,7 @@ struct Settings {
 };
 Settings get_settings();
 void set_settings(const Settings& settings);
+void set_layout_changed_callback(std::function<void(const Settings&)> callback);
 inline Point position(const Settings& settings, Control control) {
     return settings.positions[static_cast<std::size_t>(control)];
 }
@@ -65,6 +67,8 @@ struct TouchOverlayState {
     float right_x = 0.0F, right_y = 0.0F;
 };
 void set_android_touch_overlay_state(const TouchOverlayState& state);
+void set_android_touch_layout_edit_mode(bool enabled);
+bool android_touch_layout_edit_mode();
 
 // Creates a GLES device and swap chain for an already-attached Android EGL window.
 // The EGL context must remain alive and current on the thread using this display.
