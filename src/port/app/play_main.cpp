@@ -5006,9 +5006,9 @@ std::optional<std::uint32_t> mods_texture_cap_flag;   // --mods-texture-cap <MB>
                 gamepad.swap_sticks = port_setting_value(s, "gamepad_swap_sticks").value_or("0") == "1";
                 set_android_gamepad_settings(gamepad);
                 auto touch = gfx::touch_layout::get_settings();
-                touch.button_scale = read_gamepad_float("touch_button_scale", 1.0F);
-                touch.stick_scale = read_gamepad_float("touch_stick_scale", 1.0F);
-                touch.bumper_scale = read_gamepad_float("touch_bumper_scale", 1.35F);
+                touch.button_scale = std::clamp(read_gamepad_float("touch_button_scale", 1.0F), 0.65F, 1.50F);
+                touch.stick_scale = std::clamp(read_gamepad_float("touch_stick_scale", 1.0F), 0.65F, 1.50F);
+                touch.bumper_scale = std::clamp(read_gamepad_float("touch_bumper_scale", 1.35F), 0.65F, 1.50F);
                 touch.opacity = read_gamepad_float("touch_opacity", 1.0F);
                 touch.stick_deadzone = read_gamepad_float("touch_stick_deadzone", 0.12F);
                 touch.stick_sensitivity = read_gamepad_float("touch_stick_sensitivity", 1.0F);
