@@ -1036,14 +1036,15 @@ public:
         label(width*touch_layout::position(layout_settings, touch_layout::Control::right_stick).x,height*touch_layout::position(layout_settings, touch_layout::Control::right_stick).y+sr*0.76F,glyph_size,"R");
         // Four separate shoulder buttons: L2/L1 on the left, R1/R2 on the right.
         const float pillh=unit*0.027F;
-        const auto shoulder=[&](float x,std::uint16_t mask){const bool down=(overlay_state.pressed_buttons&mask)!=0;circle(x,height*0.10F,pillh,down?0.18F:0.75F,down?0.72F:0.84F,down?1.0F:0.96F,down?0.86F:0.34F);};
-        shoulder(width*touch_layout::position(layout_settings, touch_layout::Control::shoulder_l2).x,omega::ds2::l2); shoulder(width*touch_layout::position(layout_settings, touch_layout::Control::shoulder_l1).x,omega::ds2::l1);
-        shoulder(width*touch_layout::position(layout_settings, touch_layout::Control::shoulder_r1).x,omega::ds2::r1); shoulder(width*touch_layout::position(layout_settings, touch_layout::Control::shoulder_r2).x,omega::ds2::r2);
+        const auto shoulder=[&](touch_layout::Control control,std::uint16_t mask){const auto point=touch_layout::position(layout_settings,control);const bool down=(overlay_state.pressed_buttons&mask)!=0;circle(width*point.x,height*point.y,pillh,down?0.18F:0.75F,down?0.72F:0.84F,down?1.0F:0.96F,down?0.86F:0.34F);};
+        shoulder(touch_layout::Control::shoulder_l2,omega::ds2::l2); shoulder(touch_layout::Control::shoulder_l1,omega::ds2::l1);
+        shoulder(touch_layout::Control::shoulder_r1,omega::ds2::r1); shoulder(touch_layout::Control::shoulder_r2,omega::ds2::r2);
         const float shoulder_text=unit*0.0045F;
-        label(width*touch_layout::position(layout_settings, touch_layout::Control::shoulder_l2).x,height*0.10F,shoulder_text,"L2");
-        label(width*touch_layout::position(layout_settings, touch_layout::Control::shoulder_l1).x,height*0.10F,shoulder_text,"L1");
-        label(width*touch_layout::position(layout_settings, touch_layout::Control::shoulder_r1).x,height*0.10F,shoulder_text,"R1");
-        label(width*touch_layout::position(layout_settings, touch_layout::Control::shoulder_r2).x,height*0.10F,shoulder_text,"R2");
+        const auto shoulder_label=[&](touch_layout::Control control,const char* value){const auto point=touch_layout::position(layout_settings,control);label(width*point.x,height*point.y,shoulder_text,value);};
+        shoulder_label(touch_layout::Control::shoulder_l2,"L2");
+        shoulder_label(touch_layout::Control::shoulder_l1,"L1");
+        shoulder_label(touch_layout::Control::shoulder_r1,"R1");
+        shoulder_label(touch_layout::Control::shoulder_r2,"R2");
         // Dedicated L3/R3 click targets, separate from analog movement zones.
         pad_button(width*touch_layout::position(layout_settings, touch_layout::Control::left_stick_click).x,height*touch_layout::position(layout_settings, touch_layout::Control::left_stick_click).y,fr,(overlay_state.pressed_buttons&omega::ds2::l3)!=0);
         pad_button(width*touch_layout::position(layout_settings, touch_layout::Control::right_stick_click).x,height*touch_layout::position(layout_settings, touch_layout::Control::right_stick_click).y,fr,(overlay_state.pressed_buttons&omega::ds2::r3)!=0);
