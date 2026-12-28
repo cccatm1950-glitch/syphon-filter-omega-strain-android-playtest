@@ -466,6 +466,15 @@ std::string PortSettingsPage::value(std::int32_t row) const {
     }
     case Page::mods: return mod_value(r);
     case Page::character: return r == 0 ? play_as_label(play_as_setting(s)) : std::string("NEXT LEVEL");
+    case Page::touch: {
+        switch (r) {
+        case 0: return std::to_string(std::lround(touch_setting_float(s, "touch_button_scale", 1.0F, 0.65F, 1.5F) * 100.0F)) + "%";
+        case 1: return std::to_string(std::lround(touch_setting_float(s, "touch_opacity", 1.0F, 0.2F, 1.0F) * 100.0F)) + "%";
+        case 2: return std::to_string(std::lround(touch_setting_float(s, "touch_stick_deadzone", 0.12F, 0.0F, 0.45F) * 100.0F)) + "%";
+        case 3: return std::to_string(std::lround(touch_setting_float(s, "touch_stick_sensitivity", 1.0F, 0.25F, 2.0F) * 100.0F)) + "%";
+        default: return "RESTORE DEFAULTS";
+        }
+    }
     case Page::gamepad: {
         switch (r) {
         case 0: return std::to_string(std::lround(gamepad_setting_float(s, "gamepad_deadzone", 0.12F) * 100.0F)) + "%";
@@ -541,6 +550,29 @@ bool PortSettingsPage::act(std::int32_t row, Action a) {
         return true;
     };
     switch (static_cast<Page>(page_)) {
+    case Page::touch: {
+        if (r == 4) {
+            set_port_setting(s, "touch_button_scale", "1");
+            set_port_setting(s, "touch_opacity", "1");
+            set_port_setting(s, "touch_stick_deadzone", "0.12");
+            set_port_setting(s, "touch_stick_sensitivity", "1");
+            commit(s, "TOUCH CONTROL DEFAULTS");
+            return true;
+        }
+        const char* keys[] = {"touch_button_scale", "touch_opacity", "touch_stick_deadzone", "touch_stick_sensitivity"};
+        const float defaults[] = {1.0F, 1.0F, 0.12F, 1.0F};
+        const float lows[] = {0.65F, 0.2F, 0.0F, 0.25F};
+        const float highs[] = {1.5F, 1.0F, 0.45F, 2.0F};
+        const auto& values = r == 0 ? touch_sizes : r == 1 ? touch_opacities : r == 2 ? touch_deadzones : touch_sensitivities;
+        const float current = touch_setting_float(s, keys[r], defaults[r], lows[r], highs[r]);
+        std::size_t at = 0;
+        for (std::size_t i = 1; i < values.size(); ++i)
+            if (std::fabs(values[i] - current) < std::fabs(values[at] - current)) at = i;
+        const float next = values[forward ? (at + 1) % values.size() : (at + values.size() - 1) % values.size()];
+        set_port_setting(s, keys[r], number(next));
+        commit(s, std::string(touch_rows[r]) + " " + number(next));
+        return true;
+    }
     case Page::gamepad: {
         switch (r) {
         case 0: {
