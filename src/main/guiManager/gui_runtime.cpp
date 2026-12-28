@@ -9541,8 +9541,18 @@ void GuiRuntime::ps_init(Widget* w) {
         Widget* v = find(w, "ps_value" + n);
         if (!v || v->cls != WidgetClass::button) throw std::runtime_error("port settings: PORTSETTINGS has no button ps_value" + n);
         o.values.push_back(v);
-        o.labels.push_back(find(w, "ps_label" + n));
+        Widget* label = find(w, "ps_label" + n);
+        o.labels.push_back(label);
         o.backgrounds.push_back(find(w, "ps_background" + n));
+        // The PORTSETTINGS asset gives labels a narrow text rectangle. Extend
+        // each label only through the free column before its value button, so
+        // long names remain readable without colliding with the value or its
+        // fixed-width focus brackets. rect[2] is the text width in GUI units.
+        if (label) {
+            constexpr float label_value_gap = 12.0F;
+            const float available = v->rect[0] - label->rect[0] - label_value_gap;
+            if (available > label->rect[2]) label->rect[2] = available;
+        }
     }
     o.title = find(w, "ps_title");
 }
