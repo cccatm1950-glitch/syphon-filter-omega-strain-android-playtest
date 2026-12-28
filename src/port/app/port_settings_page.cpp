@@ -475,8 +475,8 @@ std::string PortSettingsPage::value(std::int32_t row) const {
         case 4: return std::to_string(std::lround(touch_setting_float(s, "touch_opacity", 1.0F, 0.2F, 1.0F) * 100.0F)) + "%";
         case 5: return std::to_string(std::lround(touch_setting_float(s, "touch_stick_deadzone", 0.12F, 0.0F, 0.45F) * 100.0F)) + "%";
         case 6: return std::to_string(std::lround(touch_setting_float(s, "touch_stick_sensitivity", 1.0F, 0.25F, 2.0F) * 100.0F)) + "%";
-        case 7: return "RESTORE POSITIONS";
-        default: return "RESTORE DEFAULTS";
+        case 7: return "RESET";
+        default: return "RESET";
         }
     }
     case Page::gamepad: {
