@@ -432,7 +432,6 @@ int handle_android_input(android_app* app, AInputEvent* event) {
                 omega::gfx::touch_layout::Control::shoulder_r1, omega::gfx::touch_layout::Control::shoulder_r2,
                 omega::gfx::touch_layout::Control::select, omega::gfx::touch_layout::Control::start
             }};
-            const float unit = static_cast<float>(std::min(width, height));
             float nearest_ratio = 1.0F;
             for (std::size_t n=0; n<controls.size(); ++n) {
                 const auto point = omega::gfx::touch_layout::position(layout, controls[n]);
