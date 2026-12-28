@@ -318,7 +318,7 @@ void assign_touch_target(AndroidTouchFinger& finger, float x, float y, float wid
     };
     constexpr auto none = static_cast<std::size_t>(-1);
     const float button_radius = unit * 0.052F * std::clamp(layout_settings.button_scale,0.65F,1.5F);
-    const float shoulder_radius = unit * 0.045F * std::clamp(layout_settings.button_scale,0.65F,1.5F);
+    const float shoulder_radius = unit * 0.055F * std::clamp(layout_settings.bumper_scale,0.65F,1.75F);
     const float menu_radius = unit * 0.040F * std::clamp(layout_settings.button_scale,0.65F,1.5F);
     candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::dpad_up), TouchRole::dpad, omega::ds2::up, omega::ds2::p_up, button_radius);
     candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::dpad_right), TouchRole::dpad, omega::ds2::right, omega::ds2::p_right, button_radius);
@@ -343,12 +343,12 @@ void assign_touch_target(AndroidTouchFinger& finger, float x, float y, float wid
         const float cy = center.y * height;
         const float dx = px - cx;
         const float dy = py - cy;
-        const float radius = unit * 0.105F * std::clamp(layout_settings.button_scale,0.65F,1.5F);
+        const float radius = unit * 0.105F * std::clamp(layout_settings.stick_scale,0.65F,1.5F);
         if (dx * dx + dy * dy <= radius * radius) {
             finger.role = role;
             finger.start_x = cx;
             finger.start_y = cy;
-            finger.radius = unit * 0.0357F * std::clamp(layout_settings.button_scale,0.65F,1.5F);
+            finger.radius = unit * 0.0357F * std::clamp(layout_settings.stick_scale,0.65F,1.5F);
             found = true;
         }
     };
