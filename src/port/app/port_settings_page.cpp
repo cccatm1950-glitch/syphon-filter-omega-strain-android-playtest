@@ -58,7 +58,7 @@ constexpr std::array<const char*, PortSettingsPage::page_count> page_names{
 constexpr std::array<const char*, 2> character_rows{"PLAY AS", "PORT-ONLY"};
 constexpr std::array<const char*, 4> gamepad_rows{"DEADZONE", "STICK SENSITIVITY", "INVERT LOOK Y", "SWAP STICKS"};
 constexpr std::array<const char*, 9> touch_rows{"EDIT LAYOUT", "BUTTON SIZE", "STICK SIZE", "BUMPER SIZE", "OPACITY", "STICK DEADZONE", "STICK SENSITIVITY", "RESET LAYOUT", "RESET TUNING"};
-constexpr std::array<float, 5> touch_sizes{0.75F, 0.90F, 1.0F, 1.15F, 1.30F};
+constexpr std::array<float, 7> touch_sizes{0.65F, 0.80F, 0.90F, 1.0F, 1.15F, 1.30F, 1.50F};
 constexpr std::array<float, 5> touch_opacities{0.30F, 0.50F, 0.70F, 0.85F, 1.0F};
 constexpr std::array<float, 6> touch_deadzones{0.05F, 0.08F, 0.12F, 0.16F, 0.20F, 0.25F};
 constexpr std::array<float, 6> touch_sensitivities{0.50F, 0.75F, 1.0F, 1.25F, 1.50F, 2.0F};
@@ -578,7 +578,7 @@ bool PortSettingsPage::act(std::int32_t row, Action a) {
         const float lows[] = {0.0F, 0.65F, 0.65F, 0.65F, 0.2F, 0.0F, 0.25F};
         const float highs[] = {0.0F, 1.5F, 1.5F, 1.5F, 1.0F, 0.45F, 2.0F};
         const std::vector<float> values = r == 1 || r == 2 ? std::vector<float>(touch_sizes.begin(), touch_sizes.end()) :
-            r == 3 ? std::vector<float>{0.65F, 0.80F, 1.0F, 1.15F, 1.30F, 1.50F} :
+            r == 3 ? std::vector<float>(touch_sizes.begin(), touch_sizes.end()) :
             r == 4 ? std::vector<float>(touch_opacities.begin(), touch_opacities.end()) :
             r == 5 ? std::vector<float>(touch_deadzones.begin(), touch_deadzones.end()) :
                      std::vector<float>(touch_sensitivities.begin(), touch_sensitivities.end());
