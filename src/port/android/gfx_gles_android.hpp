@@ -46,6 +46,7 @@ struct Settings {
 };
 Settings get_settings();
 void set_settings(const Settings& settings);
+void set_settings_from_editor(const Settings& settings);
 void set_layout_changed_callback(std::function<void(const Settings&)> callback);
 inline Point position(const Settings& settings, Control control) {
     return settings.positions[static_cast<std::size_t>(control)];
