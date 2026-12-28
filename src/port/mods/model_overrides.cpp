@@ -146,15 +146,21 @@ std::shared_ptr<const CharacterModelOverrides> character_model_overrides(const S
     const std::string scope = character_key.empty() ? std::string{} : "CHARACTERS/" + upper(character_key) + "/";
     for (std::size_t i = 0; i < lod0_keys.size(); ++i) {
         const std::string scoped_lod0 = scope + lod0_keys[i];
+        std::string resolved_lod0 = scoped_lod0;
         auto lod0 = lookup(*set, c, skeleton, skeleton_name, scoped_lod0, fresh);
+        // Preserve existing global character mods as a fallback for NPCs without a scoped replacement.
+        if (!lod0 && !character_key.empty()) {
+            resolved_lod0 = lod0_keys[i];
+            lod0 = lookup(*set, c, skeleton, skeleton_name, resolved_lod0, fresh);
+        }
         std::vector<std::int16_t> shapes;
         const auto* table = i < shape_tables.size() ? shape_tables[i] : nullptr;
         if (lod0 && lod0->morphs.empty() && table && !lod0->vertices.empty())
             note("models/" + lod0_keys[i] + ": no morph targets; the part's " + std::to_string(table->size()) +
                  " shapes (speech, expressions, hand poses) do not move it (" + skeleton_name + ")");
         if (lod0 && !lod0->morphs.empty()) {
-            const auto source = set->model(scoped_lod0);
-            const std::string from = "models/" + scoped_lod0 + " from " + (source ? source->mod->folder : std::string("?"));
+            const auto source = set->model(resolved_lod0);
+            const std::string from = "models/" + resolved_lod0 + " from " + (source ? source->mod->folder : std::string("?"));
             if (!table) {
                 note(from + ": " + std::to_string(lod0->morphs.size()) + " morph targets not drawn (" + skeleton_name +
                      "'s part has no face / hand shapes)");
@@ -173,7 +179,12 @@ std::shared_ptr<const CharacterModelOverrides> character_model_overrides(const S
         const std::string lod1_key = i < lod1_keys.size() ? lod1_keys[i] : std::string{};
         if (!lod1_key.empty()) {
             const std::string scoped_lod1 = scope + lod1_key;
-            lod1 = lod1_key == lod0_keys[i] ? lod0 : lookup(*set, c, skeleton, skeleton_name, scoped_lod1, fresh);
+            if (lod1_key == lod0_keys[i]) lod1 = lod0;
+            else {
+                lod1 = lookup(*set, c, skeleton, skeleton_name, scoped_lod1, fresh);
+                if (!lod1 && !character_key.empty())
+                    lod1 = lookup(*set, c, skeleton, skeleton_name, lod1_key, fresh);
+            }
             if (!lod1) lod1 = lod0;
         }
         any = any || lod0 || lod1;
