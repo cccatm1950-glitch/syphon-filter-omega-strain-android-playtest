@@ -6974,7 +6974,7 @@ std::optional<std::uint32_t> mods_texture_cap_flag;   // --mods-texture-cap <MB>
                 }
             }
             figure.models=omega::mods::character_model_overrides(npc_skeleton,look.skeleton,model_keys,lod1_keys,
-                omega::mods::part_shape_tables(figure.character->parts(),npc_table,morph_tables.faces,morph_tables.hands),appearance);
+                omega::mods::part_shape_tables(figure.character->parts(),npc_table,morph_tables.faces,morph_tables.hands),look.name);
             if(figure.models)omega::mods::attach_model_images(*figure.models,figure.images,figure.textured,figure.lod1_images);
             OMEGA_ZONE_LAP(npc_lap,"load.npc_faces_mods");
             if(combat){
