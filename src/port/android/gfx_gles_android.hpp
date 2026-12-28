@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gfx_device.hpp"
+#include <array>
 #include <cstdint>
 
 namespace omega::gfx::touch_layout {
@@ -23,6 +24,30 @@ inline constexpr Point shoulder_r1{0.63F, 0.10F};
 inline constexpr Point shoulder_r2{0.87F, 0.10F};
 inline constexpr Point select{0.44F, 0.22F};
 inline constexpr Point start{0.56F, 0.22F};
+
+enum class Control : std::size_t {
+    dpad_up, dpad_right, dpad_down, dpad_left,
+    face_triangle, face_circle, face_cross, face_square,
+    left_stick, right_stick, left_stick_click, right_stick_click,
+    shoulder_l2, shoulder_l1, shoulder_r1, shoulder_r2, select, start
+};
+struct Settings {
+    std::array<Point, 18> positions{{
+        dpad_up, dpad_right, dpad_down, dpad_left,
+        face_triangle, face_circle, face_cross, face_square,
+        left_stick, right_stick, left_stick_click, right_stick_click,
+        shoulder_l2, shoulder_l1, shoulder_r1, shoulder_r2, select, start
+    }};
+    float button_scale = 1.0F;
+    float opacity = 1.0F;
+    float stick_deadzone = 0.12F;
+    float stick_sensitivity = 1.0F;
+};
+Settings get_settings();
+void set_settings(const Settings& settings);
+inline Point position(const Settings& settings, Control control) {
+    return settings.positions[static_cast<std::size_t>(control)];
+}
 }
 
 namespace omega::gfx::gles {
