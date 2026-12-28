@@ -2,6 +2,7 @@
 #include "model_overrides.hpp"
 
 #include "mod_set.hpp"
+#include "image_files.hpp"
 #include "skeleton_pose.hpp"
 #include "texture_replacement.hpp"
 
@@ -26,6 +27,8 @@ struct Cache {
     std::map<std::pair<std::string, std::string>, std::shared_ptr<const gfx::ReplacementModel>> models;
     // (model, uses_alpha, raw alpha) -> its GPU image.
     std::map<std::tuple<const gfx::ReplacementModel*, bool, bool>, std::shared_ptr<const Texture>> images;
+    // (scoped image path, original alpha semantics) -> character-specific texture image.
+    std::map<std::tuple<std::string, bool, bool>, std::shared_ptr<const Texture>> character_images;
     // Level model key -> its loaded replacement (null: rejected).
     std::map<std::string, std::shared_ptr<const gfx::StaticReplacement>> statics;
 };
@@ -40,6 +43,7 @@ void sync(Cache& c) {
     c.generation = now;
     c.models.clear();
     c.images.clear();
+    c.character_images.clear();
     c.statics.clear();
 }
 
@@ -124,6 +128,39 @@ std::shared_ptr<const gfx::ReplacementModel> lookup(const ModSet& set, Cache& c,
 }
 
 }  // namespace
+
+bool attach_character_texture_override(std::string_view character_key, std::string_view texture_key, Texture& texture) {
+    const auto* set = active();
+    if (!set || character_key.empty() || texture_key.empty()) return false;
+    const std::string scoped_key = "CHARACTERS/" + upper(character_key) + "/" + std::string(texture_key);
+    const auto attach = [&](std::string_view key, Texture& frame) {
+        const auto source = set->texture(key);
+        if (!source) return false;
+        auto& c = cache();
+        std::lock_guard lock(c.mutex);
+        sync(c);
+        const auto cache_key = std::make_tuple(source->path.generic_string(), frame.uses_alpha, !frame.raw_alpha.empty());
+        auto found = c.character_images.find(cache_key);
+        if (found == c.character_images.end()) {
+            try {
+                const auto image = read_image_file(source->path);
+                auto replacement = capped_replacement_texture(image, frame);
+                found = c.character_images.emplace(cache_key, std::move(replacement)).first;
+                note("textures/" + std::string(key) + " from " + source->mod->folder + " attached to an NPC appearance");
+            } catch (const std::exception& error) {
+                note("textures/" + std::string(key) + " from " + source->mod->folder + " rejected (" + error.what() +
+                     "); the original texture is drawn");
+                return false;
+            }
+        }
+        frame.replacement = found->second;
+        return true;
+    };
+    bool attached = attach(scoped_key, texture);
+    for (std::size_t i = 0; i < texture.animation.size(); ++i)
+        attached = attach(scoped_key + "." + std::to_string(i + 1), texture.animation[i]) || attached;
+    return attached;
+}
 
 void set_model_lods(bool enabled) { build_lods.store(enabled); }
 bool model_lods() { return build_lods.load(); }
