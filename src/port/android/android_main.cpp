@@ -432,6 +432,7 @@ int handle_android_input(android_app* app, AInputEvent* event) {
                 omega::gfx::touch_layout::Control::shoulder_r1, omega::gfx::touch_layout::Control::shoulder_r2,
                 omega::gfx::touch_layout::Control::select, omega::gfx::touch_layout::Control::start
             }};
+            const float unit = static_cast<float>(std::min(width, height));
             float nearest_ratio = 1.0F;
             for (std::size_t n=0; n<controls.size(); ++n) {
                 const auto point = omega::gfx::touch_layout::position(layout, controls[n]);
@@ -453,6 +454,7 @@ int handle_android_input(android_app* app, AInputEvent* event) {
         const std::size_t count = AMotionEvent_getPointerCount(event);
         const bool editing = omega::gfx::android_touch_layout_edit_mode();
         auto layout = omega::gfx::touch_layout::get_settings();
+        const float unit = static_cast<float>(std::min(width, height));
         bool layout_moved = false;
         for (std::size_t i = 0; i < count; ++i) {
             if (auto* finger = find_finger(AMotionEvent_getPointerId(event, i))) {
