@@ -999,7 +999,7 @@ public:
             glDrawArrays(GL_TRIANGLES,0,(GLsizei)(vertices.size()/2));
         };
         const float unit=std::min((float)width,(float)height);
-        const float r=unit*0.052F*std::clamp(layout_settings.button_scale,0.65F,1.5F);
+        const float r=unit*0.052F*std::clamp(layout_settings.button_scale,touch_layout::control_scale_min,touch_layout::control_scale_max);
         // Left D-pad cluster, matching the upper-left touch zone.
         const float dr=r*0.96F;
         pad_button(width*touch_layout::position(layout_settings, touch_layout::Control::dpad_up).x,height*touch_layout::position(layout_settings, touch_layout::Control::dpad_up).y,dr,(overlay_state.pressed_buttons&omega::ds2::up)!=0); // Up
@@ -1022,7 +1022,7 @@ public:
         label(width*touch_layout::position(layout_settings, touch_layout::Control::face_cross).x,height*touch_layout::position(layout_settings, touch_layout::Control::face_cross).y,glyph_size,"X");
         label(width*touch_layout::position(layout_settings, touch_layout::Control::face_square).x,height*touch_layout::position(layout_settings, touch_layout::Control::face_square).y,glyph_size,"SQ");
         // Analog stick wells and neutral thumb pads.
-        const float sr=unit*0.085F*std::clamp(layout_settings.stick_scale,0.65F,1.5F);
+        const float sr=unit*0.085F*std::clamp(layout_settings.stick_scale,touch_layout::control_scale_min,touch_layout::control_scale_max);
         circle(width*touch_layout::position(layout_settings, touch_layout::Control::left_stick).x,height*touch_layout::position(layout_settings, touch_layout::Control::left_stick).y,sr,0.78F,0.86F,0.96F,overlay_state.left_stick_active?0.38F:0.20F);
         circle(width*touch_layout::position(layout_settings, touch_layout::Control::right_stick).x,height*touch_layout::position(layout_settings, touch_layout::Control::right_stick).y,sr,0.78F,0.86F,0.96F,overlay_state.right_stick_active?0.38F:0.20F);
         const float stick_travel=sr*0.42F;
@@ -1035,7 +1035,7 @@ public:
         label(width*touch_layout::position(layout_settings, touch_layout::Control::left_stick).x,height*touch_layout::position(layout_settings, touch_layout::Control::left_stick).y+sr*0.76F,glyph_size,"L");
         label(width*touch_layout::position(layout_settings, touch_layout::Control::right_stick).x,height*touch_layout::position(layout_settings, touch_layout::Control::right_stick).y+sr*0.76F,glyph_size,"R");
         // Four separate shoulder buttons: L2/L1 on the left, R1/R2 on the right.
-        const float pillh=unit*0.040F*std::clamp(layout_settings.bumper_scale,0.65F,1.75F);
+        const float pillh=unit*0.040F*std::clamp(layout_settings.bumper_scale,touch_layout::control_scale_min,touch_layout::control_scale_max);
         const auto shoulder=[&](touch_layout::Control control,std::uint16_t mask){const auto point=touch_layout::position(layout_settings,control);const bool down=(overlay_state.pressed_buttons&mask)!=0;circle(width*point.x,height*point.y,pillh,down?0.18F:0.75F,down?0.72F:0.84F,down?1.0F:0.96F,down?0.86F:0.34F);};
         shoulder(touch_layout::Control::shoulder_l2,omega::ds2::l2); shoulder(touch_layout::Control::shoulder_l1,omega::ds2::l1);
         shoulder(touch_layout::Control::shoulder_r1,omega::ds2::r1); shoulder(touch_layout::Control::shoulder_r2,omega::ds2::r2);
@@ -1071,8 +1071,7 @@ public:
             }};
             for (const auto control : controls) {
                 const auto point = touch_layout::position(layout_settings, control);
-                const float radius = control == touch_layout::Control::left_stick ||
-                                     control == touch_layout::Control::right_stick ? unit*0.105F : unit*0.064F;
+                const float radius = unit * touch_layout::editor_hit_radius_units(layout_settings, control);
                 circle(width*point.x,height*point.y,radius,0.10F,0.88F,1.0F,0.16F);
             }
             circle(width*0.50F,height*0.055F,unit*0.052F,0.10F,0.85F,0.50F,0.88F);
