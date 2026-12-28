@@ -929,7 +929,7 @@ public:
                 const float x=cx+std::cos(angle)*radius,y=cy+std::sin(angle)*radius;
                 v.push_back(2.0F*x/width-1.0F); v.push_back(1.0F-2.0F*y/height); }
             glBufferData(GL_ARRAY_BUFFER,(GLsizeiptr)(v.size()*sizeof(float)),v.data(),GL_STREAM_DRAW);
-            glUniform4f(tint_,r,g,b,a); glDrawArrays(GL_TRIANGLE_FAN,0,(GLsizei)(v.size()/2));
+            glUniform4f(tint_,r,g,b,a*std::clamp(layout_settings.opacity,0.2F,1.0F)); glDrawArrays(GL_TRIANGLE_FAN,0,(GLsizei)(v.size()/2));
         };
         const auto pad_button=[&](float x,float y,float radius,bool pressed=false){
             circle(x,y,radius,pressed?0.22F:0.72F,pressed?0.92F:0.82F,pressed?1.0F:0.94F,pressed?0.66F:0.24F);
@@ -971,7 +971,7 @@ public:
             }
             if(vertices.empty())return;
             glBufferData(GL_ARRAY_BUFFER,(GLsizeiptr)(vertices.size()*sizeof(float)),vertices.data(),GL_STREAM_DRAW);
-            glUniform4f(tint_,0.96F,0.99F,1.0F,1.0F);
+            glUniform4f(tint_,0.96F,0.99F,1.0F,std::clamp(layout_settings.opacity,0.2F,1.0F));
             glDrawArrays(GL_TRIANGLES,0,(GLsizei)(vertices.size()/2));
         };
         const float unit=std::min((float)width,(float)height);
