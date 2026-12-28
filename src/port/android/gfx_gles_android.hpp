@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gfx_device.hpp"
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <functional>
@@ -52,6 +53,30 @@ void set_settings_from_editor(const Settings& settings);
 void set_layout_changed_callback(std::function<void(const Settings&)> callback);
 inline Point position(const Settings& settings, Control control) {
     return settings.positions[static_cast<std::size_t>(control)];
+}
+inline constexpr float control_scale_min = 0.65F;
+inline constexpr float control_scale_max = 1.50F;
+// Radius in units of the shorter screen dimension. The editor and live overlay
+// share these dimensions so guides, hit targets, and edge limits stay aligned.
+inline float visual_radius_units(const Settings& settings, Control control) {
+    switch (control) {
+    case Control::left_stick:
+    case Control::right_stick:
+        return 0.085F * std::clamp(settings.stick_scale, control_scale_min, control_scale_max);
+    case Control::shoulder_l2:
+    case Control::shoulder_l1:
+    case Control::shoulder_r1:
+    case Control::shoulder_r2:
+        return 0.040F * std::clamp(settings.bumper_scale, control_scale_min, control_scale_max);
+    case Control::select:
+    case Control::start:
+        return 0.050F * std::clamp(settings.bumper_scale, control_scale_min, control_scale_max);
+    default:
+        return 0.052F * std::clamp(settings.button_scale, control_scale_min, control_scale_max);
+    }
+}
+inline float editor_hit_radius_units(const Settings& settings, Control control) {
+    return visual_radius_units(settings, control) + 0.018F;
 }
 }
 
