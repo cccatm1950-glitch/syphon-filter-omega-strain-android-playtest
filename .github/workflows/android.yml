@@ -2,7 +2,7 @@ name: Build Android Native Core
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, mara-aramov-experiment ]
   pull_request:
   workflow_dispatch:
 
