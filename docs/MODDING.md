@@ -634,6 +634,12 @@ global model key is checked as a compatibility fallback. The player and other ap
 replacement. This lets a character's torso, clothing, or texture-bearing model part be experimented on without
 replacing the same shared part on every character.
 
+NPC-specific texture replacements use the same canonical scope under
+`textures/CHARACTERS/<APPEARANCE_KEY>/<disc path>/<member>.TDX.png` (or `.dds`). For example:
+`textures/CHARACTERS/MARA_EXAMPLE/GAMEDATA/COMMON/MANTEX.HOG/<member>.TDX.png`. These are attached only when that
+appearance loads the part; the original texture dimensions, CPU-side pixels, and alpha semantics are retained, and the
+replacement image is used for rendering. Animated TDX frames may use `<member>.TDX.1.png`, `.2.png`, and so on.
+
 The model is loaded once per installation, key and skeleton, then validated against
 the skeleton of the character that draws it:
 
