@@ -85,6 +85,7 @@ struct PortSettingsHooks {
     std::function<void(bool)> fullscreen_set;
     // After every change written: the hosts apply the new values (bindings, display, pacing, mouse look ...).
     std::function<void(const PortSettings&)> changed;
+    std::function<void()> touch_layout_editor;
 };
 
 class PortSettingsPage final : public gui::PortSettingsScreen {
