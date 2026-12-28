@@ -40,6 +40,8 @@ struct Settings {
         shoulder_l2, shoulder_l1, shoulder_r1, shoulder_r2, select, start
     }};
     float button_scale = 1.0F;
+    float stick_scale = 1.0F;
+    float bumper_scale = 1.35F;
     float opacity = 1.0F;
     float stick_deadzone = 0.12F;
     float stick_sensitivity = 1.0F;
