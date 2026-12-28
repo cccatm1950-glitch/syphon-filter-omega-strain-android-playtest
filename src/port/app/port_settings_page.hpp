@@ -102,9 +102,10 @@ public:
         performance,
         mods,
         character, // 134pc1 (PORT-ONLY): play_as
-        gamepad    // Android: physical controller response settings
+        gamepad,   // Android: physical controller response settings
+        touch      // Android: on-screen touch controls
     };
-    static constexpr std::int32_t page_count = 13;
+    static constexpr std::int32_t page_count = 14;
 
     PortSettingsPage(std::shared_ptr<PortSettingsStore> store, PortSettingsHooks hooks);
 
@@ -145,6 +146,7 @@ public:
     // Hide the online-only platform badge option when the host has no online lobby/roster.
     void set_platform_tags_supported(bool supported);
     void set_gamepad_settings_supported(bool supported);
+    void set_touch_settings_supported(bool supported);
     void set_vita_rows(bool shown);
     bool binding_menu() const { return binding_menu_; }
     bool page_shown(std::int32_t p) const;
@@ -177,6 +179,7 @@ private:
     bool frame_overlay_supported_ = true;
     bool platform_tags_supported_ = true;
     bool gamepad_settings_supported_ = false;
+    bool touch_settings_supported_ = false;
     bool vita_rows_ = false;
     bool binding_menu_ = false;
 
