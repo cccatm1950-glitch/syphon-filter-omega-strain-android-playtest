@@ -249,8 +249,16 @@ void publish_android_touch_state() {
     omega::Ds2Pad pad{};
     omega::gfx::TouchOverlayState overlay{};
     bool axes_active = false;
-    const auto axis = [](float delta, float radius) {
-        const float v = std::max(-1.0F, std::min(1.0F, delta / radius));
+    const auto touch_settings = omega::gfx::touch_layout::get_settings();
+    const auto axis = [&](float delta, float radius) {
+        float v = std::max(-1.0F, std::min(1.0F, delta / radius));
+        const float deadzone = std::clamp(touch_settings.stick_deadzone, 0.0F, 0.45F);
+        const float magnitude = std::fabs(v);
+        if (magnitude <= deadzone) v = 0.0F;
+        else {
+            const float remapped = (magnitude - deadzone) / (1.0F - deadzone);
+            v = std::copysign(std::min(1.0F, remapped * std::clamp(touch_settings.stick_sensitivity, 0.25F, 2.0F)), v);
+        }
         return static_cast<std::uint8_t>(std::lround((v + 1.0F) * 127.5F));
     };
     for (const auto& finger : g_android_touch_fingers) {
