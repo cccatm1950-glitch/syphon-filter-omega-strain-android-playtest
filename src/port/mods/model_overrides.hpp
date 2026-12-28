@@ -52,7 +52,7 @@ std::string part_key(const std::vector<std::string>& archive, std::string_view m
 // are not drawn (logged). LOD 1 draws no morph (as the original's far LOD).
 std::shared_ptr<const CharacterModelOverrides> character_model_overrides(const SkeletonDefinition& skeleton,
     const std::string& skeleton_name, std::span<const std::string> lod0_keys, std::span<const std::string> lod1_keys,
-    std::span<const ShapeNames* const> shape_tables = {});
+    std::span<const ShapeNames* const> shape_tables = {}, std::string_view character_key = {});
 
 // The shape table of each of a character's parts by its morph binding: faces[table] for a face, hands[table][h] for
 // hand h (null: no binding, or a table past 1).
