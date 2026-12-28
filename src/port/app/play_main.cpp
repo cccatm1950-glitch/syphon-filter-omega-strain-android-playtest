@@ -6843,15 +6843,25 @@ std::optional<std::uint32_t> mods_texture_cap_flag;   // --mods-texture-cap <MB>
                     catch(const std::exception& error){has_image=false;++undecoded_textures;
                         std::cout<<"  "<<label<<" texture "<<archive.back()<<'/'<<member<<": "<<error.what()<<" (drawn untextured)\n";}
                 };
-                if(slot0||slot1){const Member* t=slot0?slot0:slot1;load_image(t->archive,t->name);}
+                const Member* selected_texture=slot0?slot0:slot1;
+                std::string inventory_texture;
+                if(slot0||slot1){const Member* t=selected_texture;inventory_texture=t->archive.back()+"/"+t->name;load_image(t->archive,t->name);}
                 else if(part.texture.blank){
                     // 00403a20: the part takes texture-cache entry 0 (the first texture
                     // registered in the session), which the sandbox does not track: drawn untextured.
-                    has_image=false;++blank_textures;
-                    std::cout<<"  "<<label<<" part "<<part.mesh.name<<": blank texture "<<part.texture.name<<" (texture-cache entry 0, drawn untextured)\n";
+                    has_image=false;++blank_textures;inventory_texture="(blank/cache-entry-0)";
+                    std::cout<<"  "<<label<<" part "<<part.mesh.name<<": blank texture "<<part.texture.name<<" (texture-cache entry 0, drawn untextured)\\n";
                 }
-                else if(mantex.count(part.texture.members[0]))load_image(mantex_archive,part.texture.members[0]);
-                else image=decode_tdx(disc.read(disc.file({"GAMEDATA","COMMON","ERROR.TDX"})));   // 00381000
+                else if(mantex.count(part.texture.members[0])){
+                    inventory_texture=mantex_archive.back()+"/"+part.texture.members[0];
+                    load_image(mantex_archive,part.texture.members[0]);
+                }
+                else {inventory_texture="ERROR.TDX (fallback)";image=decode_tdx(disc.read(disc.file({"GAMEDATA","COMMON","ERROR.TDX"})));}
+                const auto& resolved_mesh_archive=mesh?mesh->archive:manskm_archive;
+                const auto& resolved_mesh_name=mesh?mesh->name:part.mesh.members[0];
+                std::cout<<"[CHARACTER-INVENTORY] key="<<look.name<<" label="<<label
+                         <<" skeleton="<<look.skeleton<<" mesh="<<resolved_mesh_archive.back()<<"/"<<resolved_mesh_name
+                         <<" texture="<<inventory_texture<<"\\n";
                 // Texture, LOD 1: a registered slot 1 (else slot 0's), else the '1' member; absent: LOD 0's image.
                 std::optional<Texture> image1;
                 const auto load_image1=[&](const std::vector<std::string>& archive,const std::string& member){
