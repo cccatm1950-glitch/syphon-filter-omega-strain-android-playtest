@@ -6839,7 +6839,7 @@ std::optional<std::uint32_t> mods_texture_cap_flag;   // --mods-texture-cap <MB>
                 Texture image;bool has_image=true;
                 // An image the native TDX decoder rejects is drawn untextured and reported.
                 const auto load_image=[&](const std::vector<std::string>& archive,const std::string& member){
-                    try{image=look_image(archive,member);loaded_part_textures.emplace(texman_key(member),Member{archive,member});}
+                    try{image=look_image(archive,member);omega::mods::attach_character_texture_override(look.name,omega::mods::part_key(archive,member),image);loaded_part_textures.emplace(texman_key(member),Member{archive,member});}
                     catch(const std::exception& error){has_image=false;++undecoded_textures;
                         std::cout<<"  "<<label<<" texture "<<archive.back()<<'/'<<member<<": "<<error.what()<<" (drawn untextured)\n";}
                 };
@@ -6855,7 +6855,7 @@ std::optional<std::uint32_t> mods_texture_cap_flag;   // --mods-texture-cap <MB>
                 // Texture, LOD 1: a registered slot 1 (else slot 0's), else the '1' member; absent: LOD 0's image.
                 std::optional<Texture> image1;
                 const auto load_image1=[&](const std::vector<std::string>& archive,const std::string& member){
-                    try{image1=look_image(archive,member);loaded_part_textures.emplace(texman_key(member),Member{archive,member});}
+                    try{image1=look_image(archive,member);omega::mods::attach_character_texture_override(look.name,omega::mods::part_key(archive,member),*image1);loaded_part_textures.emplace(texman_key(member),Member{archive,member});}
                     catch(const std::exception& error){std::cout<<"  "<<label<<" texture "<<archive.back()<<'/'<<member<<": "<<error.what()<<" (LOD 0 image drawn)\n";}
                 };
                 if(slot0&&slot1){if(has_image)load_image1(slot1->archive,slot1->name);}
