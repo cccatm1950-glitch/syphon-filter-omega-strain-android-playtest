@@ -25,6 +25,8 @@ namespace {
 std::mutex g_touch_overlay_mutex;
 TouchOverlayState g_touch_overlay_state{};
 touch_layout::Settings g_touch_layout_settings{};
+std::function<void(const touch_layout::Settings&)> g_touch_layout_changed;
+bool g_touch_layout_edit_mode = false;
 }
 touch_layout::Settings touch_layout::get_settings() {
     std::lock_guard<std::mutex> lock(g_touch_overlay_mutex);
@@ -33,6 +35,28 @@ touch_layout::Settings touch_layout::get_settings() {
 void touch_layout::set_settings(const touch_layout::Settings& settings) {
     std::lock_guard<std::mutex> lock(g_touch_overlay_mutex);
     g_touch_layout_settings = settings;
+}
+void touch_layout::set_layout_changed_callback(std::function<void(const Settings&)> callback) {
+    std::lock_guard<std::mutex> lock(g_touch_overlay_mutex);
+    g_touch_layout_changed = std::move(callback);
+}
+void touch_layout::set_settings_from_editor(const Settings& settings) {
+    std::function<void(const Settings&)> changed;
+    Settings copy = settings;
+    {
+        std::lock_guard<std::mutex> lock(g_touch_overlay_mutex);
+        g_touch_layout_settings = copy;
+        changed = g_touch_layout_changed;
+    }
+    if (changed) changed(copy);
+}
+void set_android_touch_layout_edit_mode(bool enabled) {
+    std::lock_guard<std::mutex> lock(g_touch_overlay_mutex);
+    g_touch_layout_edit_mode = enabled;
+}
+bool android_touch_layout_edit_mode() {
+    std::lock_guard<std::mutex> lock(g_touch_overlay_mutex);
+    return g_touch_layout_edit_mode;
 }
 void set_android_touch_overlay_state(const TouchOverlayState& state) {
     std::lock_guard<std::mutex> lock(g_touch_overlay_mutex);
@@ -1032,6 +1056,27 @@ public:
         circle(width*touch_layout::position(layout_settings, touch_layout::Control::start).x,height*touch_layout::position(layout_settings, touch_layout::Control::start).y,pillh*1.25F,start_down?0.18F:0.75F,start_down?0.72F:0.84F,start_down?1.0F:0.96F,start_down?0.86F:0.32F);
         label(width*touch_layout::position(layout_settings, touch_layout::Control::select).x,height*touch_layout::position(layout_settings, touch_layout::Control::select).y,unit*0.0030F,"SEL");
         label(width*touch_layout::position(layout_settings, touch_layout::Control::start).x,height*touch_layout::position(layout_settings, touch_layout::Control::start).y,unit*0.0030F,"ST");
+        if (android_touch_layout_edit_mode()) {
+            constexpr std::array<touch_layout::Control, 18> controls{{
+                touch_layout::Control::dpad_up, touch_layout::Control::dpad_right,
+                touch_layout::Control::dpad_down, touch_layout::Control::dpad_left,
+                touch_layout::Control::face_triangle, touch_layout::Control::face_circle,
+                touch_layout::Control::face_cross, touch_layout::Control::face_square,
+                touch_layout::Control::left_stick, touch_layout::Control::right_stick,
+                touch_layout::Control::left_stick_click, touch_layout::Control::right_stick_click,
+                touch_layout::Control::shoulder_l2, touch_layout::Control::shoulder_l1,
+                touch_layout::Control::shoulder_r1, touch_layout::Control::shoulder_r2,
+                touch_layout::Control::select, touch_layout::Control::start
+            }};
+            for (const auto control : controls) {
+                const auto point = touch_layout::position(layout_settings, control);
+                const float radius = control == touch_layout::Control::left_stick ||
+                                     control == touch_layout::Control::right_stick ? unit*0.105F : unit*0.064F;
+                circle(width*point.x,height*point.y,radius,0.10F,0.88F,1.0F,0.16F);
+            }
+            circle(width*0.50F,height*0.055F,unit*0.052F,0.10F,0.85F,0.50F,0.88F);
+            label(width*0.50F,height*0.055F,unit*0.0045F,"EXIT");
+        }
         glBindVertexArray((GLuint)old_vao); glBindBuffer(GL_ARRAY_BUFFER,(GLuint)old_array);
         glUseProgram((GLuint)old_program); glViewport(old_viewport[0],old_viewport[1],old_viewport[2],old_viewport[3]);
         glBlendEquationSeparate((GLenum)old_eq_rgb,(GLenum)old_eq_alpha);
