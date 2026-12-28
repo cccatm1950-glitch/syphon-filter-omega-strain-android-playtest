@@ -40,6 +40,11 @@ struct CharacterModelOverrides {
 // A part's model key: member_key(asset_key(archive), member), e.g. "GAMEDATA/COMMON/MANSKM.HOG/<NAME>.SKM".
 std::string part_key(const std::vector<std::string>& archive, std::string_view member);
 
+// Attach an NPC-appearance-scoped image replacement to one of its original part textures. `texture_key` is the
+// original disc asset key (part_key(archive, member)); a scoped texture wins over any already-attached global image.
+// TDX animation frames are resolved independently. False when no scoped image exists; original/global image remains.
+bool attach_character_texture_override(std::string_view character_key, std::string_view texture_key, Texture& texture);
+
 // The installed mods' replacements of a character's parts. lod0_keys[i]: part i's member key (asset_key /
 // member_key: "GAMEDATA/COMMON/MANSKM.HOG/<NAME>.SKM"); lod1_keys[i]: its LOD 1 mesh's key (the LOD 0 key when LOD 1
 // draws LOD 0's mesh; empty: no LOD 1 drawn). LOD 1 takes its own key's replacement, else LOD 0's (a replaced part
