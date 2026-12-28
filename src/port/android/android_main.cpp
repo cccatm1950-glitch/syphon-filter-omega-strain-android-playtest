@@ -234,7 +234,7 @@ void handle_android_cmd(android_app* app, int32_t command) {
         break;
     }
 }
-enum class TouchRole : std::uint8_t { none, left_stick, right_stick, left_stick_click, right_stick_click, dpad, face, shoulders, menu };
+enum class TouchRole : std::uint8_t { none, left_stick, right_stick, left_stick_click, right_stick_click, dpad, face, shoulders, menu, layout_editor };
 struct AndroidTouchFinger {
     int id = -1;
     TouchRole role = TouchRole::none;
@@ -242,6 +242,7 @@ struct AndroidTouchFinger {
     float x = 0.0F, y = 0.0F, radius = 100.0F;
     std::uint16_t button = 0;
     std::size_t pressure = static_cast<std::size_t>(-1);
+    std::size_t layout_control = static_cast<std::size_t>(-1);
 };
 std::array<AndroidTouchFinger, 10> g_android_touch_fingers{};
 
@@ -362,6 +363,11 @@ int handle_android_input(android_app* app, AInputEvent* event) {
         const int action = AKeyEvent_getAction(event);
         if (action != AKEY_EVENT_ACTION_DOWN && action != AKEY_EVENT_ACTION_UP) return 0;
         const bool down = action == AKEY_EVENT_ACTION_DOWN;
+        if (down && key == AKEYCODE_BACK && omega::gfx::android_touch_layout_edit_mode()) {
+            omega::gfx::set_android_touch_layout_edit_mode(false);
+            release_android_touch();
+            return 1;
+        }
         if (is_android_gamepad_source(AInputEvent_getSource(event))) {
             std::size_t pressure_index = static_cast<std::size_t>(-1);
             const std::uint16_t button = android_key_to_ds2(key, pressure_index);
@@ -398,26 +404,71 @@ int handle_android_input(android_app* app, AInputEvent* event) {
         const float y = AMotionEvent_getY(event, action_index);
         *finger = {};
         finger->id = id; finger->start_x = finger->x = x; finger->start_y = finger->y = y;
+        if (omega::gfx::android_touch_layout_edit_mode()) {
+            const float unit = std::min(width, height);
+            if (std::hypot(x - width*0.50F, y - height*0.055F) <= unit*0.060F) {
+                omega::gfx::set_android_touch_layout_edit_mode(false);
+                release_android_touch();
+                return 1;
+            }
+            const auto layout = omega::gfx::touch_layout::get_settings();
+            constexpr std::array<omega::gfx::touch_layout::Control, 18> controls{{
+                omega::gfx::touch_layout::Control::dpad_up, omega::gfx::touch_layout::Control::dpad_right,
+                omega::gfx::touch_layout::Control::dpad_down, omega::gfx::touch_layout::Control::dpad_left,
+                omega::gfx::touch_layout::Control::face_triangle, omega::gfx::touch_layout::Control::face_circle,
+                omega::gfx::touch_layout::Control::face_cross, omega::gfx::touch_layout::Control::face_square,
+                omega::gfx::touch_layout::Control::left_stick, omega::gfx::touch_layout::Control::right_stick,
+                omega::gfx::touch_layout::Control::left_stick_click, omega::gfx::touch_layout::Control::right_stick_click,
+                omega::gfx::touch_layout::Control::shoulder_l2, omega::gfx::touch_layout::Control::shoulder_l1,
+                omega::gfx::touch_layout::Control::shoulder_r1, omega::gfx::touch_layout::Control::shoulder_r2,
+                omega::gfx::touch_layout::Control::select, omega::gfx::touch_layout::Control::start
+            }};
+            float nearest = unit*unit*0.0144F;
+            for (std::size_t n=0; n<controls.size(); ++n) {
+                const auto point = omega::gfx::touch_layout::position(layout, controls[n]);
+                const float dx=x-point.x*width, dy=y-point.y*height;
+                const float d=dx*dx+dy*dy;
+                if (d<nearest) { nearest=d; finger->layout_control=n; }
+            }
+            if (finger->layout_control != static_cast<std::size_t>(-1)) finger->role=TouchRole::layout_editor;
+            else { *finger={}; }
+            return 1;
+        }
         assign_touch_target(*finger, x, y, width, height);
         publish_android_touch_state();
         return 1;
     }
     if (action == AMOTION_EVENT_ACTION_MOVE) {
         const std::size_t count = AMotionEvent_getPointerCount(event);
+        const bool editing = omega::gfx::android_touch_layout_edit_mode();
+        auto layout = omega::gfx::touch_layout::get_settings();
+        bool layout_moved = false;
         for (std::size_t i = 0; i < count; ++i) {
             if (auto* finger = find_finger(AMotionEvent_getPointerId(event, i))) {
                 finger->x = AMotionEvent_getX(event, i);
                 finger->y = AMotionEvent_getY(event, i);
+                if (editing && finger->role == TouchRole::layout_editor &&
+                    finger->layout_control < layout.positions.size()) {
+                    auto& point = layout.positions[finger->layout_control];
+                    point.x = std::clamp(finger->x/width, 0.035F, 0.965F);
+                    point.y = std::clamp(finger->y/height, 0.045F, 0.955F);
+                    layout_moved = true;
+                }
             }
         }
-        publish_android_touch_state();
+        if (layout_moved) omega::gfx::touch_layout::set_settings(layout);
+        else if (!editing) publish_android_touch_state();
         return 1;
     }
     if (action == AMOTION_EVENT_ACTION_UP || action == AMOTION_EVENT_ACTION_POINTER_UP) {
         if (action_index < AMotionEvent_getPointerCount(event)) {
-            if (auto* finger = find_finger(AMotionEvent_getPointerId(event, action_index))) *finger = {};
+            if (auto* finger = find_finger(AMotionEvent_getPointerId(event, action_index))) {
+                const bool layout_drag = finger->role == TouchRole::layout_editor;
+                *finger = {};
+                if (layout_drag) omega::gfx::touch_layout::set_settings_from_editor(omega::gfx::touch_layout::get_settings());
+            }
         }
-        publish_android_touch_state();
+        if (!omega::gfx::android_touch_layout_edit_mode()) publish_android_touch_state();
         return 1;
     }
     if (action == AMOTION_EVENT_ACTION_CANCEL) { release_android_touch(); return 1; }
