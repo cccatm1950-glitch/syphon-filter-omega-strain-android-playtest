@@ -134,7 +134,7 @@ std::string part_key(const std::vector<std::string>& archive, std::string_view m
 
 std::shared_ptr<const CharacterModelOverrides> character_model_overrides(const SkeletonDefinition& skeleton,
     const std::string& skeleton_name, std::span<const std::string> lod0_keys, std::span<const std::string> lod1_keys,
-    std::span<const ShapeNames* const> shape_tables) {
+    std::span<const ShapeNames* const> shape_tables, std::string_view character_key) {
     const auto* set = active();
     if (!set || !set->has_models()) return nullptr;
     auto& c = cache();
@@ -143,8 +143,10 @@ std::shared_ptr<const CharacterModelOverrides> character_model_overrides(const S
     auto result = std::make_shared<CharacterModelOverrides>();
     bool any = false;
     std::vector<Fresh> fresh;
+    const std::string scope = character_key.empty() ? std::string{} : "CHARACTERS/" + upper(character_key) + "/";
     for (std::size_t i = 0; i < lod0_keys.size(); ++i) {
-        auto lod0 = lookup(*set, c, skeleton, skeleton_name, lod0_keys[i], fresh);
+        const std::string scoped_lod0 = scope + lod0_keys[i];
+        auto lod0 = lookup(*set, c, skeleton, skeleton_name, scoped_lod0, fresh);
         std::vector<std::int16_t> shapes;
         const auto* table = i < shape_tables.size() ? shape_tables[i] : nullptr;
         if (lod0 && lod0->morphs.empty() && table && !lod0->vertices.empty())
@@ -170,7 +172,8 @@ std::shared_ptr<const CharacterModelOverrides> character_model_overrides(const S
         std::shared_ptr<const gfx::ReplacementModel> lod1;
         const std::string lod1_key = i < lod1_keys.size() ? lod1_keys[i] : std::string{};
         if (!lod1_key.empty()) {
-            lod1 = lod1_key == lod0_keys[i] ? lod0 : lookup(*set, c, skeleton, skeleton_name, lod1_key, fresh);
+            const std::string scoped_lod1 = scope + lod1_key;
+            lod1 = lod1_key == lod0_keys[i] ? lod0 : lookup(*set, c, skeleton, skeleton_name, scoped_lod1, fresh);
             if (!lod1) lod1 = lod0;
         }
         any = any || lod0 || lod1;
