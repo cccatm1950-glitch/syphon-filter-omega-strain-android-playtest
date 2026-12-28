@@ -36,13 +36,13 @@ void touch_layout::set_settings(const touch_layout::Settings& settings) {
     std::lock_guard<std::mutex> lock(g_touch_overlay_mutex);
     g_touch_layout_settings = settings;
 }
-void touch_layout::set_layout_changed_callback(std::function<void(const Settings&)> callback) {
+void touch_layout::set_layout_changed_callback(std::function<void(const touch_layout::Settings&)> callback) {
     std::lock_guard<std::mutex> lock(g_touch_overlay_mutex);
     g_touch_layout_changed = std::move(callback);
 }
-void touch_layout::set_settings_from_editor(const Settings& settings) {
-    std::function<void(const Settings&)> changed;
-    Settings copy = settings;
+void touch_layout::set_settings_from_editor(const touch_layout::Settings& settings) {
+    std::function<void(const touch_layout::Settings&)> changed;
+    touch_layout::Settings copy = settings;
     {
         std::lock_guard<std::mutex> lock(g_touch_overlay_mutex);
         g_touch_layout_settings = copy;
