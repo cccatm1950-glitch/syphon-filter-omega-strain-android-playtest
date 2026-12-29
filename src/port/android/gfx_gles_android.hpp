@@ -46,9 +46,9 @@ struct Settings {
     float bumper_scale = 1.35F;
     float menu_scale = 1.0F;
     float opacity = 1.0F;
-    float stick_deadzone = 0.12F;
-    float stick_sensitivity = 1.0F;
-    float stick_response = 1.0F;
+    float stick_deadzone = 0.08F;
+    float stick_sensitivity = 0.80F;
+    float stick_response = 1.15F;
 };
 Settings get_settings();
 void set_settings(const Settings& settings);
