@@ -16438,6 +16438,7 @@ std::set<std::uint32_t> lan_joiner_authored;   // 134lt9: the joiner's authored 
             std::set<std::string> members;
             for(const auto& m:disc.archive_member_names({"GAMEDATA","COMMON","PAR.HOG"}))members.insert(m);
             std::size_t loaded=0;
+            std::set<std::string> alpha_reported;
             for(std::size_t i=0;i<defs.size();++i){
                 if(names[i].empty())continue;
                 std::string member=names[i];
@@ -16448,9 +16449,9 @@ std::set<std::uint32_t> lan_joiner_authored;   // 134lt9: the joiner's authored 
                 // This records decoded TDX values before GPU upload; it does not change them.
                 std::string texture_key=member;
                 for(char& c:texture_key)c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-                if(texture_key.find("smoke")!=std::string::npos||texture_key.find("dust")!=std::string::npos||
-                   texture_key.find("exp_smoke")!=std::string::npos){
-                    std::size_t zero=0,low=0,partial=0,opaque=0,raw_over=0;
+                if((texture_key.find("smoke")!=std::string::npos||texture_key.find("dust")!=std::string::npos)&&
+                   alpha_reported.insert(member).second){
+                    std::size_t zero=0,low=0,partial=0,opaque=0,raw_over=0,raw_samples=0;
                     unsigned alpha_min=255,alpha_max=0,raw_max=0;
                     std::uint64_t red=0,green=0,blue=0,visible=0;
                     for(std::size_t px=0;px+3<image.rgba.size();px+=4){
@@ -16460,14 +16461,14 @@ std::set<std::uint32_t> lan_joiner_authored;   // 134lt9: the joiner's authored 
                         if(a<32)++low;else if(a<250)++partial;else ++opaque;
                     }
                     for(const auto& level:image.raw_alpha)for(const auto a:level){
-                        raw_max=std::max(raw_max,unsigned(a));raw_over+=a>0x80;
+                        raw_max=std::max(raw_max,unsigned(a));raw_over+=a>0x80;++raw_samples;
                     }
                     const auto pixels=image.rgba.size()/4;
                     std::cout<<"PAR texture alpha "<<member<<": "<<image.width<<"x"<<image.height
                         <<" usesAlpha="<<image.uses_alpha<<" frames="<<image.frames
                         <<" alpha=["<<alpha_min<<","<<alpha_max<<"] zero="<<zero<<"/"<<pixels
                         <<" low="<<low<<" partial="<<partial<<" opaque="<<opaque
-                        <<" rawGSmax="<<raw_max<<" rawGSover128="<<raw_over;
+                        <<" rawGSsamples="<<raw_samples<<" rawGSmax="<<raw_max<<" rawGSover128="<<raw_over;
                     if(visible)std::cout<<" visibleRGB=("<<double(red)/visible<<","<<double(green)/visible<<","<<double(blue)/visible<<")";
                     std::cout<<"\\n";
                 }
