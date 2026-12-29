@@ -258,7 +258,8 @@ void publish_android_touch_state() {
         if (magnitude <= deadzone) v = 0.0F;
         else {
             const float remapped = (magnitude - deadzone) / (1.0F - deadzone);
-            v = std::copysign(std::min(1.0F, remapped * std::clamp(touch_settings.stick_sensitivity, 0.25F, 2.0F)), v);
+            const float shaped = std::pow(remapped, std::clamp(touch_settings.stick_response, 0.65F, 1.60F));
+            v = std::copysign(std::min(1.0F, shaped * std::clamp(touch_settings.stick_sensitivity, 0.25F, 2.0F)), v);
         }
         return static_cast<std::uint8_t>(std::lround((v + 1.0F) * 127.5F));
     };
@@ -318,16 +319,17 @@ void assign_touch_target(AndroidTouchFinger& finger, float x, float y, float wid
     };
     constexpr auto none = static_cast<std::size_t>(-1);
     const float button_radius = unit * 0.052F * std::clamp(layout_settings.button_scale,control_scale_min,control_scale_max);
+    const float face_radius = unit * 0.052F * std::clamp(layout_settings.face_scale,control_scale_min,control_scale_max);
     const float shoulder_radius = unit * 0.055F * std::clamp(layout_settings.bumper_scale,control_scale_min,control_scale_max);
-    const float menu_radius = unit * 0.050F * std::clamp(layout_settings.bumper_scale,control_scale_min,control_scale_max);
+    const float menu_radius = unit * 0.050F * std::clamp(layout_settings.menu_scale,control_scale_min,control_scale_max);
     candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::dpad_up), TouchRole::dpad, omega::ds2::up, omega::ds2::p_up, button_radius);
     candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::dpad_right), TouchRole::dpad, omega::ds2::right, omega::ds2::p_right, button_radius);
     candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::dpad_down), TouchRole::dpad, omega::ds2::down, omega::ds2::p_down, button_radius);
     candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::dpad_left), TouchRole::dpad, omega::ds2::left, omega::ds2::p_left, button_radius);
-    candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::face_triangle), TouchRole::face, omega::ds2::triangle, omega::ds2::p_triangle, button_radius);
-    candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::face_circle), TouchRole::face, omega::ds2::circle, omega::ds2::p_circle, button_radius);
-    candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::face_cross), TouchRole::face, omega::ds2::cross, omega::ds2::p_cross, button_radius);
-    candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::face_square), TouchRole::face, omega::ds2::square, omega::ds2::p_square, button_radius);
+    candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::face_triangle), TouchRole::face, omega::ds2::triangle, omega::ds2::p_triangle, face_radius);
+    candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::face_circle), TouchRole::face, omega::ds2::circle, omega::ds2::p_circle, face_radius);
+    candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::face_cross), TouchRole::face, omega::ds2::cross, omega::ds2::p_cross, face_radius);
+    candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::face_square), TouchRole::face, omega::ds2::square, omega::ds2::p_square, face_radius);
     candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::shoulder_l2), TouchRole::shoulders, omega::ds2::l2, omega::ds2::p_l2, shoulder_radius);
     candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::shoulder_l1), TouchRole::shoulders, omega::ds2::l1, omega::ds2::p_l1, shoulder_radius);
     candidate(omega::gfx::touch_layout::position(layout_settings, omega::gfx::touch_layout::Control::shoulder_r1), TouchRole::shoulders, omega::ds2::r1, omega::ds2::p_r1, shoulder_radius);
