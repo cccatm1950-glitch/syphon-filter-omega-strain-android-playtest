@@ -40,12 +40,15 @@ struct Settings {
         left_stick, right_stick, left_stick_click, right_stick_click,
         shoulder_l2, shoulder_l1, shoulder_r1, shoulder_r2, select, start
     }};
-    float button_scale = 1.0F;
+    float button_scale = 1.0F;  // D-pad and L3/R3
+    float face_scale = 1.0F;
     float stick_scale = 1.0F;
     float bumper_scale = 1.35F;
+    float menu_scale = 1.0F;
     float opacity = 1.0F;
     float stick_deadzone = 0.12F;
     float stick_sensitivity = 1.0F;
+    float stick_response = 1.0F;
 };
 Settings get_settings();
 void set_settings(const Settings& settings);
@@ -70,7 +73,12 @@ inline float visual_radius_units(const Settings& settings, Control control) {
         return 0.040F * std::clamp(settings.bumper_scale, control_scale_min, control_scale_max);
     case Control::select:
     case Control::start:
-        return 0.050F * std::clamp(settings.bumper_scale, control_scale_min, control_scale_max);
+        return 0.050F * std::clamp(settings.menu_scale, control_scale_min, control_scale_max);
+    case Control::face_triangle:
+    case Control::face_circle:
+    case Control::face_cross:
+    case Control::face_square:
+        return 0.052F * std::clamp(settings.face_scale, control_scale_min, control_scale_max);
     default:
         return 0.052F * std::clamp(settings.button_scale, control_scale_min, control_scale_max);
     }
