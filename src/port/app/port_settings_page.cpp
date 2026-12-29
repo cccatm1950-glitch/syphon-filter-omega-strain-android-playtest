@@ -476,9 +476,9 @@ std::string PortSettingsPage::value(std::int32_t row) const {
         case 4: return std::to_string(std::lround(touch_setting_float(s, "touch_bumper_scale", 1.35F, 0.65F, 1.50F) * 100.0F)) + "%";
         case 5: return std::to_string(std::lround(touch_setting_float(s, "touch_menu_scale", 1.0F, 0.65F, 1.5F) * 100.0F)) + "%";
         case 6: return std::to_string(std::lround(touch_setting_float(s, "touch_opacity", 1.0F, 0.2F, 1.0F) * 100.0F)) + "%";
-        case 7: return std::to_string(std::lround(touch_setting_float(s, "touch_stick_deadzone", 0.12F, 0.0F, 0.30F) * 100.0F)) + "%";
-        case 8: return std::to_string(std::lround(touch_setting_float(s, "touch_stick_sensitivity", 1.0F, 0.25F, 2.0F) * 100.0F)) + "%";
-        case 9: return std::to_string(std::lround(touch_setting_float(s, "touch_stick_response", 1.0F, 0.65F, 1.60F) * 100.0F)) + "%";
+        case 7: return std::to_string(std::lround(touch_setting_float(s, "touch_stick_deadzone", 0.08F, 0.0F, 0.30F) * 100.0F)) + "%";
+        case 8: return std::to_string(std::lround(touch_setting_float(s, "touch_stick_sensitivity", 0.8F, 0.25F, 2.0F) * 100.0F)) + "%";
+        case 9: return std::to_string(std::lround(touch_setting_float(s, "touch_stick_response", 1.15F, 0.65F, 1.60F) * 100.0F)) + "%";
         case 10: return "RESET";
         default: return "RESET";
         }
