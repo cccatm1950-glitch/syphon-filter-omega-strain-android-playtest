@@ -9570,7 +9570,7 @@ void GuiRuntime::ps_init(Widget* w) {
             if (!v->deco) continue;
             auto& matrix = v->deco->matrix;
             const float center_x = v->rect[0] + value_slot_width * 0.5F;
-            matrix[12] += (1.0F - focus_bracket_scale) * center_x;
+            matrix[9] += (1.0F - focus_bracket_scale) * center_x;
             matrix[0] *= focus_bracket_scale;
             ++deco_matrix_serial;
         }
