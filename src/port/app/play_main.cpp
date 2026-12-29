@@ -5012,9 +5012,9 @@ std::optional<std::uint32_t> mods_texture_cap_flag;   // --mods-texture-cap <MB>
                 touch.bumper_scale = std::clamp(read_gamepad_float("touch_bumper_scale", 1.35F), 0.65F, 1.50F);
                 touch.menu_scale = std::clamp(read_gamepad_float("touch_menu_scale", 1.0F), 0.65F, 1.50F);
                 touch.opacity = read_gamepad_float("touch_opacity", 1.0F);
-                touch.stick_deadzone = read_gamepad_float("touch_stick_deadzone", 0.12F);
-                touch.stick_sensitivity = read_gamepad_float("touch_stick_sensitivity", 1.0F);
-                touch.stick_response = read_gamepad_float("touch_stick_response", 1.0F);
+                touch.stick_deadzone = read_gamepad_float("touch_stick_deadzone", 0.08F);
+                touch.stick_sensitivity = read_gamepad_float("touch_stick_sensitivity", 0.8F);
+                touch.stick_response = read_gamepad_float("touch_stick_response", 1.15F);
                 for (std::size_t i = 0; i < touch.positions.size(); ++i) {
                     const std::string prefix = "touch_pos_" + std::to_string(i);
                     const auto read_position = [&](const std::string& key, float fallback) {
@@ -5032,7 +5032,7 @@ std::optional<std::uint32_t> mods_texture_cap_flag;   // --mods-texture-cap <MB>
                 touch.bumper_scale = std::clamp(touch.bumper_scale, 0.65F, 1.75F);
                 touch.menu_scale = std::clamp(touch.menu_scale, 0.65F, 1.5F);
                 touch.opacity = std::clamp(touch.opacity, 0.2F, 1.0F);
-                touch.stick_deadzone = std::clamp(touch.stick_deadzone, 0.0F, 0.45F);
+                touch.stick_deadzone = std::clamp(touch.stick_deadzone, 0.0F, 0.30F);
                 touch.stick_sensitivity = std::clamp(touch.stick_sensitivity, 0.25F, 2.0F);
                 touch.stick_response = std::clamp(touch.stick_response, 0.65F, 1.60F);
                 gfx::touch_layout::set_settings(touch);
