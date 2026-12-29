@@ -1047,8 +1047,8 @@ public:
         shoulder_label(touch_layout::Control::shoulder_r1,"R1");
         shoulder_label(touch_layout::Control::shoulder_r2,"R2");
         // Dedicated L3/R3 click targets, separate from analog movement zones.
-        pad_button(width*touch_layout::position(layout_settings, touch_layout::Control::left_stick_click).x,height*touch_layout::position(layout_settings, touch_layout::Control::left_stick_click).y,fr,(overlay_state.pressed_buttons&omega::ds2::l3)!=0);
-        pad_button(width*touch_layout::position(layout_settings, touch_layout::Control::right_stick_click).x,height*touch_layout::position(layout_settings, touch_layout::Control::right_stick_click).y,fr,(overlay_state.pressed_buttons&omega::ds2::r3)!=0);
+        pad_button(width*touch_layout::position(layout_settings, touch_layout::Control::left_stick_click).x,height*touch_layout::position(layout_settings, touch_layout::Control::left_stick_click).y,r*0.96F,(overlay_state.pressed_buttons&omega::ds2::l3)!=0);
+        pad_button(width*touch_layout::position(layout_settings, touch_layout::Control::right_stick_click).x,height*touch_layout::position(layout_settings, touch_layout::Control::right_stick_click).y,r*0.96F,(overlay_state.pressed_buttons&omega::ds2::r3)!=0);
         label(width*touch_layout::position(layout_settings, touch_layout::Control::left_stick_click).x,height*touch_layout::position(layout_settings, touch_layout::Control::left_stick_click).y,glyph_size,"L3");
         label(width*touch_layout::position(layout_settings, touch_layout::Control::right_stick_click).x,height*touch_layout::position(layout_settings, touch_layout::Control::right_stick_click).y,glyph_size,"R3");
         // Select and Start remain centered above the face controls and light while held.
