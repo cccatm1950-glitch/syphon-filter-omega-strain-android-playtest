@@ -9613,6 +9613,40 @@ std::set<std::uint32_t> lan_joiner_authored;   // 134lt9: the joiner's authored 
                     }
                     play_particles->system=std::make_unique<particle::ParticleSystem>(play_particles->library->definitions());
                     play_particles->system->special=play_particles->library->special();
+                    // Port-only diagnostic: report source colours for effects likely related to
+                    // smoke, dust, water and impacts. This observes parsed PAR values only;
+                    // it does not modify definitions, lighting, or rendered particle colours.
+                    {
+                        const auto defs=play_particles->library->definitions();
+                        const auto& textures=play_particles->library->textures();
+                        std::size_t reported=0;
+                        for(std::size_t i=0;i<defs.size();++i){
+                            const auto& d=*defs[i];
+                            std::string name=d.effect_name();
+                            std::string key=name;
+                            for(char& c:key)c=static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                            if(key.find("dust")==std::string::npos&&key.find("smoke")==std::string::npos&&
+                               key.find("water")==std::string::npos&&key.find("splash")==std::string::npos&&
+                               key.find("steam")==std::string::npos&&key.find("foot")==std::string::npos&&
+                               key.find("step")==std::string::npos&&key.find("impact")==std::string::npos&&
+                               key.find("bullet")==std::string::npos&&key.find("gun")==std::string::npos&&
+                               key.find("blood")==std::string::npos&&key.find("fire")==std::string::npos&&
+                               key.find("mist")==std::string::npos&&key.find("spray")==std::string::npos&&
+                               key.find("debris")==std::string::npos&&key.find("rain")==std::string::npos&&
+                               key.find("snow")==std::string::npos)continue;
+                            const std::size_t in=d.u8(particle::def::type)==0?0x960:0x950;
+                            const std::size_t out=d.u8(particle::def::type)==0?0x970:0x960;
+                            std::cout<<"PAR colour ["<<i<<"] "<<name<<" texture="
+                                <<(i<textures.size()?textures[i]:std::string{})
+                                <<" type="<<int(d.u8(particle::def::type))
+                                <<" applyGameLight="<<d.i32(particle::def::apply_game_light)
+                                <<" baseRGB=("<<d.f32(particle::def::color)<<","<<d.f32(particle::def::color+4)<<","<<d.f32(particle::def::color+8)<<")"
+                                <<" colorIn=("<<d.f32(in)<<","<<d.f32(in+4)<<","<<d.f32(in+8)<<","<<d.f32(in+12)<<")"
+                                <<" colorOut=("<<d.f32(out)<<","<<d.f32(out+4)<<","<<d.f32(out+8)<<")\\n";
+                            ++reported;
+                        }
+                        std::cout<<"PAR colour diagnostics: "<<reported<<" matching definitions reported (read-only)\\n";
+                    }
                     auto* p=play_particles.get();
                     nh.particle_update=[p](std::uint32_t object,float dt,const NiMatrix* node){
                         const auto it=p->assets.find(object);
