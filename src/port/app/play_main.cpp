@@ -9642,7 +9642,7 @@ std::set<std::uint32_t> lan_joiner_authored;   // 134lt9: the joiner's authored 
                                 <<" applyGameLight="<<d.i32(particle::def::apply_game_light)
                                 <<" baseRGB=("<<d.f32(particle::def::color)<<","<<d.f32(particle::def::color+4)<<","<<d.f32(particle::def::color+8)<<")"
                                 <<" colorIn=("<<d.f32(in)<<","<<d.f32(in+4)<<","<<d.f32(in+8)<<","<<d.f32(in+12)<<")"
-                                <<" colorOut=("<<d.f32(out)<<","<<d.f32(out+4)<<","<<d.f32(out+8)<<")\\n";
+                                <<" colorOut=("<<d.f32(out)<<","<<d.f32(out+4)<<","<<d.f32(out+8)<<")\n";
                             ++reported;
                         }
                         std::cout<<"PAR colour diagnostics: "<<reported<<" matching definitions reported (read-only)\\n";
