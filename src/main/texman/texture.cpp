@@ -323,16 +323,10 @@ Texture decode_tdx_direct(std::span<const std::uint8_t> bytes, bool rgb24) {
         }
         return texture;
     }
-    // 003bba10 sets TEX0 TCC for every 32-bit TDX (header +8 == 32).
-    // The object's +2 alpha flags decide whether GS texel alpha is active;
-    // with TCC but no alpha flags, TEXA supplies the opaque 0x80 value.
-    const bool alpha = (flags & 6) != 0;
-    Texture texture{width, height, alpha, {}, {}, read_u16(bytes, 34)};
+    // 003bba10 sets TEX0 TCC for every 32-bit TDX (header +8 == 32), so
+    // texel alpha applies whatever the header +2 alpha flags say.
+    Texture texture{width, height, true, {}, {}, read_u16(bytes, 34)};
     texture.rgba.assign(bytes.begin() + static_cast<std::ptrdiff_t>(source), bytes.begin() + static_cast<std::ptrdiff_t>(end));
-    if (!alpha) {
-        for (std::size_t i = 3; i < texture.rgba.size(); i += 4) texture.rgba[i] = 255;
-        return texture;
-    }
     std::vector<std::uint8_t> raw;
     raw.reserve(texture.rgba.size() / 4);
     bool saturates = false;
