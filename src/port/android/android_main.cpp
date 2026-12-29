@@ -296,6 +296,14 @@ void release_android_touch() {
     omega::clear_android_virtual_gamepad_state();
     omega::gfx::set_android_touch_overlay_state({});
 }
+void finish_android_touch_layout_edit() {
+    const bool layout_drag_active = std::any_of(g_android_touch_fingers.begin(), g_android_touch_fingers.end(),
+        [](const AndroidTouchFinger& finger) { return finger.id >= 0 && finger.role == TouchRole::layout_editor; });
+    omega::gfx::set_android_touch_layout_edit_mode(false);
+    if (layout_drag_active)
+        omega::gfx::touch_layout::set_settings_from_editor(omega::gfx::touch_layout::get_settings());
+    release_android_touch();
+}
 void assign_touch_target(AndroidTouchFinger& finger, float x, float y, float width, float height) {
     using namespace omega::gfx::touch_layout;
     const auto layout_settings = get_settings();
@@ -366,8 +374,7 @@ int handle_android_input(android_app* app, AInputEvent* event) {
         if (action != AKEY_EVENT_ACTION_DOWN && action != AKEY_EVENT_ACTION_UP) return 0;
         const bool down = action == AKEY_EVENT_ACTION_DOWN;
         if (down && key == AKEYCODE_BACK && omega::gfx::android_touch_layout_edit_mode()) {
-            omega::gfx::set_android_touch_layout_edit_mode(false);
-            release_android_touch();
+            finish_android_touch_layout_edit();
             return 1;
         }
         if (is_android_gamepad_source(AInputEvent_getSource(event))) {
@@ -493,7 +500,11 @@ int handle_android_input(android_app* app, AInputEvent* event) {
         if (!omega::gfx::android_touch_layout_edit_mode()) publish_android_touch_state();
         return 1;
     }
-    if (action == AMOTION_EVENT_ACTION_CANCEL) { release_android_touch(); return 1; }
+    if (action == AMOTION_EVENT_ACTION_CANCEL) {
+        if (omega::gfx::android_touch_layout_edit_mode()) finish_android_touch_layout_edit();
+        else release_android_touch();
+        return 1;
+    }
     return 0;
 }
 std::string find_iso(const std::string& data_root) {
