@@ -4997,7 +4997,10 @@ std::optional<std::uint32_t> mods_texture_cap_flag;   // --mods-texture-cap <MB>
                 const auto read_gamepad_float = [&](const char* key, float fallback) {
                     const auto raw = port_setting_value(s, key);
                     if (!raw) return fallback;
-                    try { return std::stof(*raw); } catch (...) { return fallback; }
+                    try {
+                        const float value = std::stof(*raw);
+                        return std::isfinite(value) ? value : fallback;
+                    } catch (...) { return fallback; }
                 };
                 AndroidGamepadSettings gamepad;
                 gamepad.deadzone = read_gamepad_float("gamepad_deadzone", 0.12F);
