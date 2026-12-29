@@ -52,12 +52,12 @@ std::size_t erase_port_settings(PortSettings& s, const std::string& prefix) {
 namespace {
 constexpr std::int32_t rows_max = gui::PortSettingsScreen::rows;
 constexpr std::array<const char*, PortSettingsPage::page_count> page_names{
-    "DISPLAY", "INPUT", "PLAY KEYS 1", "PLAY KEYS 2", "PLAY KEYS 3", "PLAY KEYS 4", "MENU KEYS 1", "MENU KEYS 2",
-    "MEDIA", "PERFORMANCE", "MODS", "CHARACTER", "GAMEPAD", "TOUCH CONTROLS"};
+    "DISPLAY", "INPUT", "PLAY 1", "PLAY 2", "PLAY 3", "PLAY 4", "MENU 1", "MENU 2",
+    "MEDIA", "PERF", "MODS", "CHAR", "PAD", "TOUCH"};
 // 134pc1 (PORT-ONLY): the CHARACTER page's rows after PAGE.
 constexpr std::array<const char*, 2> character_rows{"PLAY AS", "PORT-ONLY"};
-constexpr std::array<const char*, 4> gamepad_rows{"DEADZONE", "STICK SENSITIVITY", "INVERT LOOK Y", "SWAP STICKS"};
-constexpr std::array<const char*, 9> touch_rows{"EDIT LAYOUT", "BUTTON SIZE", "STICK SIZE", "BUMPER SIZE", "OPACITY", "STICK DEADZONE", "STICK SENSITIVITY", "RESET LAYOUT", "RESET TUNING"};
+constexpr std::array<const char*, 4> gamepad_rows{"DEADZONE", "STICK SENS", "INVERT Y", "SWAP STICKS"};
+constexpr std::array<const char*, 9> touch_rows{"EDIT LAYOUT", "BUTTON SIZE", "STICK SIZE", "BUMPER SIZE", "OPACITY", "STICK DEADZONE", "STICK SENS", "RESET POS", "RESET SIZE"};
 constexpr std::array<float, 7> touch_sizes{0.65F, 0.80F, 0.90F, 1.0F, 1.15F, 1.30F, 1.50F};
 constexpr std::array<float, 5> touch_opacities{0.30F, 0.50F, 0.70F, 0.85F, 1.0F};
 constexpr std::array<float, 6> touch_deadzones{0.05F, 0.08F, 0.12F, 0.16F, 0.20F, 0.25F};
@@ -105,7 +105,7 @@ struct AspectChoice {
     FrameAspect aspect;
     const char* label;
 };
-constexpr std::array<AspectChoice, 4> aspects{{{FrameAspect::pillarbox, "PILLARBOX"},
+constexpr std::array<AspectChoice, 4> aspects{{{FrameAspect::pillarbox, "PILLAR"},
                                               {FrameAspect::strict, "4:3"},
                                               {FrameAspect::stretch, "STRETCH"},
                                               {FrameAspect::wide, "WIDE"}}};
@@ -387,7 +387,7 @@ std::vector<std::uint8_t> PortSettingsPage::keys_of(const PortSettings& s, const
 }
 
 std::string PortSettingsPage::binding_value(const PortSettings& s, const Binding& b) const {
-    if (capture_ && capture_->target.key == b.key) return capture_->append ? "ADD A KEY" : "PRESS A KEY";
+    if (capture_ && capture_->target.key == b.key) return capture_->append ? "ADD KEY" : "PRESS KEY";
     return join_keys(keys_of(s, b));
 }
 
@@ -441,10 +441,10 @@ std::string PortSettingsPage::value(std::int32_t row) const {
         case 4: return "OPEN";
         case 5: {
             const auto n = parse_input_bindings(s).overridden;
-            return n == 0 ? std::string("DEFAULT") : "CUSTOM (" + std::to_string(n) + ")";
+            return n == 0 ? std::string("DEFAULT") : "CUSTOM " + std::to_string(n);
         }
         case 6: return std::to_string(display_settings(s).fov) + "%";  // 132ws3
-        case 7: return display_settings(s).renderer == PcRenderer::vulkan ? "VULKAN" : "DIRECT3D 11";  // 132vk1 (PC)
+        case 7: return display_settings(s).renderer == PcRenderer::vulkan ? "VULKAN" : "D3D11";  // 132vk1 (PC)
         }
         return {};
     }
@@ -460,15 +460,15 @@ std::string PortSettingsPage::value(std::int32_t row) const {
     }
     case Page::performance: {
         const auto d = display_settings(s);
-        if (r == 0) return d.gameplay_fps == GameplayFrameRate::native ? "NATIVE 30" : "ENHANCED 60";
-        if (r == 2) return d.vita_performance ? "PERFORMANCE" : "STANDARD";
-        return d.resolution == InternalResolution::native ? "NATIVE 640X448" : "WINDOW SCALE";
+        if (r == 0) return d.gameplay_fps == GameplayFrameRate::native ? "30 FPS" : "60 FPS";
+        if (r == 2) return d.vita_performance ? "FAST" : "STD";
+        return d.resolution == InternalResolution::native ? "NATIVE" : "WINDOW";
     }
     case Page::mods: return mod_value(r);
-    case Page::character: return r == 0 ? play_as_label(play_as_setting(s)) : std::string("NEXT LEVEL");
+    case Page::character: return r == 0 ? play_as_label(play_as_setting(s)) : std::string("NEXT");
     case Page::touch: {
         switch (r) {
-        case 0: return "DRAG CONTROLS";
+        case 0: return "EDIT";
         case 1: return std::to_string(std::lround(touch_setting_float(s, "touch_button_scale", 1.0F, 0.65F, 1.5F) * 100.0F)) + "%";
         case 2: return std::to_string(std::lround(touch_setting_float(s, "touch_stick_scale", 1.0F, 0.65F, 1.5F) * 100.0F)) + "%";
         case 3: return std::to_string(std::lround(touch_setting_float(s, "touch_bumper_scale", 1.35F, 0.65F, 1.50F) * 100.0F)) + "%";
