@@ -1007,7 +1007,7 @@ public:
         pad_button(width*touch_layout::position(layout_settings, touch_layout::Control::dpad_down).x,height*touch_layout::position(layout_settings, touch_layout::Control::dpad_down).y,dr,(overlay_state.pressed_buttons&omega::ds2::down)!=0); // Down
         pad_button(width*touch_layout::position(layout_settings, touch_layout::Control::dpad_left).x,height*touch_layout::position(layout_settings, touch_layout::Control::dpad_left).y,dr,(overlay_state.pressed_buttons&omega::ds2::left)!=0); // Left
         // Face-button diamond, positioned inside the matching touch zones.
-        const float fr=r*0.96F;
+        const float fr=unit*0.052F*std::clamp(layout_settings.face_scale,touch_layout::control_scale_min,touch_layout::control_scale_max)*0.96F;
         pad_button(width*touch_layout::position(layout_settings, touch_layout::Control::face_triangle).x,height*touch_layout::position(layout_settings, touch_layout::Control::face_triangle).y,fr,(overlay_state.pressed_buttons&omega::ds2::triangle)!=0); // Triangle
         pad_button(width*touch_layout::position(layout_settings, touch_layout::Control::face_circle).x,height*touch_layout::position(layout_settings, touch_layout::Control::face_circle).y,fr,(overlay_state.pressed_buttons&omega::ds2::circle)!=0); // Circle
         pad_button(width*touch_layout::position(layout_settings, touch_layout::Control::face_cross).x,height*touch_layout::position(layout_settings, touch_layout::Control::face_cross).y,fr,(overlay_state.pressed_buttons&omega::ds2::cross)!=0); // Cross
@@ -1036,6 +1036,7 @@ public:
         label(width*touch_layout::position(layout_settings, touch_layout::Control::right_stick).x,height*touch_layout::position(layout_settings, touch_layout::Control::right_stick).y+sr*0.76F,glyph_size,"R");
         // Four separate shoulder buttons: L2/L1 on the left, R1/R2 on the right.
         const float pillh=unit*0.040F*std::clamp(layout_settings.bumper_scale,touch_layout::control_scale_min,touch_layout::control_scale_max);
+        const float menu_radius=unit*0.050F*std::clamp(layout_settings.menu_scale,touch_layout::control_scale_min,touch_layout::control_scale_max);
         const auto shoulder=[&](touch_layout::Control control,std::uint16_t mask){const auto point=touch_layout::position(layout_settings,control);const bool down=(overlay_state.pressed_buttons&mask)!=0;circle(width*point.x,height*point.y,pillh,down?0.18F:0.75F,down?0.72F:0.84F,down?1.0F:0.96F,down?0.86F:0.34F);};
         shoulder(touch_layout::Control::shoulder_l2,omega::ds2::l2); shoulder(touch_layout::Control::shoulder_l1,omega::ds2::l1);
         shoulder(touch_layout::Control::shoulder_r1,omega::ds2::r1); shoulder(touch_layout::Control::shoulder_r2,omega::ds2::r2);
@@ -1053,8 +1054,8 @@ public:
         // Select and Start remain centered above the face controls and light while held.
         const bool select_down=(overlay_state.pressed_buttons&omega::ds2::select)!=0;
         const bool start_down=(overlay_state.pressed_buttons&omega::ds2::start)!=0;
-        circle(width*touch_layout::position(layout_settings, touch_layout::Control::select).x,height*touch_layout::position(layout_settings, touch_layout::Control::select).y,pillh*1.25F,select_down?0.18F:0.75F,select_down?0.72F:0.84F,select_down?1.0F:0.96F,select_down?0.86F:0.32F);
-        circle(width*touch_layout::position(layout_settings, touch_layout::Control::start).x,height*touch_layout::position(layout_settings, touch_layout::Control::start).y,pillh*1.25F,start_down?0.18F:0.75F,start_down?0.72F:0.84F,start_down?1.0F:0.96F,start_down?0.86F:0.32F);
+        circle(width*touch_layout::position(layout_settings, touch_layout::Control::select).x,height*touch_layout::position(layout_settings, touch_layout::Control::select).y,menu_radius,select_down?0.18F:0.75F,select_down?0.72F:0.84F,select_down?1.0F:0.96F,select_down?0.86F:0.32F);
+        circle(width*touch_layout::position(layout_settings, touch_layout::Control::start).x,height*touch_layout::position(layout_settings, touch_layout::Control::start).y,menu_radius,start_down?0.18F:0.75F,start_down?0.72F:0.84F,start_down?1.0F:0.96F,start_down?0.86F:0.32F);
         label(width*touch_layout::position(layout_settings, touch_layout::Control::select).x,height*touch_layout::position(layout_settings, touch_layout::Control::select).y,unit*0.0030F,"SEL");
         label(width*touch_layout::position(layout_settings, touch_layout::Control::start).x,height*touch_layout::position(layout_settings, touch_layout::Control::start).y,unit*0.0030F,"ST");
         if (android_touch_layout_edit_mode()) {
