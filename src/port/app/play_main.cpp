@@ -5007,11 +5007,14 @@ std::optional<std::uint32_t> mods_texture_cap_flag;   // --mods-texture-cap <MB>
                 set_android_gamepad_settings(gamepad);
                 auto touch = gfx::touch_layout::get_settings();
                 touch.button_scale = std::clamp(read_gamepad_float("touch_button_scale", 1.0F), 0.65F, 1.50F);
+                touch.face_scale = std::clamp(read_gamepad_float("touch_face_scale", 1.0F), 0.65F, 1.50F);
                 touch.stick_scale = std::clamp(read_gamepad_float("touch_stick_scale", 1.0F), 0.65F, 1.50F);
                 touch.bumper_scale = std::clamp(read_gamepad_float("touch_bumper_scale", 1.35F), 0.65F, 1.50F);
+                touch.menu_scale = std::clamp(read_gamepad_float("touch_menu_scale", 1.0F), 0.65F, 1.50F);
                 touch.opacity = read_gamepad_float("touch_opacity", 1.0F);
                 touch.stick_deadzone = read_gamepad_float("touch_stick_deadzone", 0.12F);
                 touch.stick_sensitivity = read_gamepad_float("touch_stick_sensitivity", 1.0F);
+                touch.stick_response = read_gamepad_float("touch_stick_response", 1.0F);
                 for (std::size_t i = 0; i < touch.positions.size(); ++i) {
                     const std::string prefix = "touch_pos_" + std::to_string(i);
                     const auto read_position = [&](const std::string& key, float fallback) {
@@ -5024,11 +5027,14 @@ std::optional<std::uint32_t> mods_texture_cap_flag;   // --mods-texture-cap <MB>
                     touch.positions[i].y = read_position(prefix + "_y", touch.positions[i].y);
                 }
                 touch.button_scale = std::clamp(touch.button_scale, 0.65F, 1.5F);
+                touch.face_scale = std::clamp(touch.face_scale, 0.65F, 1.5F);
                 touch.stick_scale = std::clamp(touch.stick_scale, 0.65F, 1.5F);
                 touch.bumper_scale = std::clamp(touch.bumper_scale, 0.65F, 1.75F);
+                touch.menu_scale = std::clamp(touch.menu_scale, 0.65F, 1.5F);
                 touch.opacity = std::clamp(touch.opacity, 0.2F, 1.0F);
                 touch.stick_deadzone = std::clamp(touch.stick_deadzone, 0.0F, 0.45F);
                 touch.stick_sensitivity = std::clamp(touch.stick_sensitivity, 0.25F, 2.0F);
+                touch.stick_response = std::clamp(touch.stick_response, 0.65F, 1.60F);
                 gfx::touch_layout::set_settings(touch);
 #endif
             }catch(const std::exception& e){std::cerr<<"Port Settings page (port-only): "<<e.what()<<"\n";}
@@ -5048,11 +5054,14 @@ std::optional<std::uint32_t> mods_texture_cap_flag;   // --mods-texture-cap <MB>
             auto defaults = gfx::touch_layout::Settings{};
             const auto current = gfx::touch_layout::get_settings();
             defaults.button_scale = current.button_scale;
+            defaults.face_scale = current.face_scale;
             defaults.stick_scale = current.stick_scale;
             defaults.bumper_scale = current.bumper_scale;
+            defaults.menu_scale = current.menu_scale;
             defaults.opacity = current.opacity;
             defaults.stick_deadzone = current.stick_deadzone;
             defaults.stick_sensitivity = current.stick_sensitivity;
+            defaults.stick_response = current.stick_response;
             gfx::touch_layout::set_settings_from_editor(defaults);
         };
 #endif
