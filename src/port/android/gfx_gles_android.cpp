@@ -797,11 +797,17 @@ public:
                     attach(GL_DRAW_FRAMEBUFFER, destination, destination_sub);
                     const GLbitfield mask = depth_copy
                         ? (GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT) : GL_COLOR_BUFFER_BIT;
-                    glBlitFramebuffer(static_cast<GLint>(source_left), static_cast<GLint>(source_top),
-                                      static_cast<GLint>(source_right), static_cast<GLint>(source_bottom),
-                                      static_cast<GLint>(destination_x), static_cast<GLint>(destination_y),
+                    // gfx::Box and copy_region use a top-left origin (as D3D11 and Vulkan do).
+                    // GLES framebuffer blits use a bottom-left origin, so convert both rectangles.
+                    const unsigned source_gl_bottom = source_height - source_bottom;
+                    const unsigned source_gl_top = source_height - source_top;
+                    const unsigned destination_gl_bottom = destination_height - (destination_y + copy_height);
+                    const unsigned destination_gl_top = destination_height - destination_y;
+                    glBlitFramebuffer(static_cast<GLint>(source_left), static_cast<GLint>(source_gl_bottom),
+                                      static_cast<GLint>(source_right), static_cast<GLint>(source_gl_top),
+                                      static_cast<GLint>(destination_x), static_cast<GLint>(destination_gl_bottom),
                                       static_cast<GLint>(destination_x + copy_width),
-                                      static_cast<GLint>(destination_y + copy_height),
+                                      static_cast<GLint>(destination_gl_top),
                                       mask, GL_NEAREST);
                 };
 
