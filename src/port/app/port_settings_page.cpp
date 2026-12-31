@@ -52,12 +52,12 @@ std::size_t erase_port_settings(PortSettings& s, const std::string& prefix) {
 namespace {
 constexpr std::int32_t rows_max = gui::PortSettingsScreen::rows;
 constexpr std::array<const char*, PortSettingsPage::page_count> page_names{
-    "DISPLAY", "INPUT", "PLAY 1", "PLAY 2", "PLAY 3", "PLAY 4", "MENU 1", "MENU 2",
+    "DISPLAY", "INPUT", "PLAY KEYS 1", "PLAY KEYS 2", "PLAY KEYS 3", "PLAY KEYS 4", "MENU KEYS 1", "MENU KEYS 2",
     "MEDIA", "PERFORMANCE", "MODS", "CHARACTER", "GAMEPAD", "TOUCH CONTROLS"};
 // 134pc1 (PORT-ONLY): the CHARACTER page's rows after PAGE.
 constexpr std::array<const char*, 2> character_rows{"PLAY AS", "PORT-ONLY"};
-constexpr std::array<const char*, 4> gamepad_rows{"DEADZONE", "STICK SENS.", "INVERT Y", "SWAP STICKS"};
-constexpr std::array<const char*, 8> touch_rows{"EDIT LAYOUT", "BUTTON SIZE", "STICK SIZE", "BUMPER SIZE", "OPACITY", "MOVE CAL.", "STICK SENS.", "RESET"};
+constexpr std::array<const char*, 4> gamepad_rows{"DEADZONE", "STICK SENSITIVITY", "INVERT LOOK Y", "SWAP STICKS"};
+constexpr std::array<const char*, 8> touch_rows{"EDIT LAYOUT", "BUTTON SIZE", "STICK SIZE", "BUMPER SIZE", "OPACITY", "MOVE CALIBRATION", "STICK SENSITIVITY", "RESET ALL"};
 constexpr std::array<float, 7> touch_sizes{0.65F, 0.80F, 0.90F, 1.0F, 1.15F, 1.30F, 1.50F};
 constexpr std::array<float, 5> touch_opacities{0.30F, 0.50F, 0.70F, 0.85F, 1.0F};
 constexpr std::array<float, 6> touch_calibrations{0.65F, 0.80F, 0.90F, 1.0F, 1.15F, 1.30F};
@@ -87,14 +87,14 @@ std::string play_as_label(const std::string& value) {
     const PlayAsCharacter* c = play_as_character(value);
     return c ? c->label : "OFF";
 }
-constexpr std::array<const char*, 8> display_rows{"FULLSCREEN",    "VSYNC",       "ASPECT",   "SCALE",
-                                                 "OVERLAY", "OVERLAY BTN", "BG AUDIO", "HUD MARGIN"};
+constexpr std::array<const char*, 8> display_rows{"FULLSCREEN",    "VSYNC",       "ASPECT",   "RENDER SCALE",
+                                                 "FRAME OVERLAY", "OVERLAY KEY", "BG AUDIO", "HUD MARGIN"};
 constexpr std::array<const char*, 8> input_rows{"MOUSE LOOK", "SENSITIVITY", "INVERT Y", "PAD PROMPT", "KEY BINDINGS",
-                                                "RESET KEYS", "FOV", "RENDERER"};
+                                                "RESET KEYS", "FIELD OF VIEW", "RENDERER"};
 // 134p5n3 (PORT-ONLY): PLATFORM TAGS is online_platform_badges (research/ONLINE.md §7): "[PC]" / "[PS5]" / "[PS2]" ...
 // before the online lobby's names and the network roster's agent names; off by default, read at the next start.
-constexpr std::array<const char*, 3> media_rows{"CUTSCENES", "LOAD SCREENS", "PLATFORM TAG"};
-constexpr std::array<const char*, 3> performance_rows{"FPS", "RESOLUTION", "VITA MODE"};
+constexpr std::array<const char*, 3> media_rows{"CUTSCENES", "LOADING SCREENS", "PLATFORM TAGS"};
+constexpr std::array<const char*, 3> performance_rows{"GAMEPLAY FPS", "RESOLUTION", "VITA MODE"};
 constexpr std::array<MovieFit, 3> movie_fits{MovieFit::bars, MovieFit::fill, MovieFit::stretch};  // 132vt2a2: movies=
 constexpr std::array<float, 8> render_scales{0.5F, 0.75F, 1.0F, 1.25F, 1.5F, 2.0F, 3.0F, 4.0F};
 // 132vp4: the Vita's (the scene scale; press steps down: 100 -> 75 -> 50 -> 100 %)
@@ -455,20 +455,20 @@ std::string PortSettingsPage::value(std::int32_t row) const {
             std::transform(v.begin(), v.end(), v.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
             return v;
         }
-        if (r == 2) return online_platform_badges_setting(s) ? "ON (NEXT START)" : "OFF";
+        if (r == 2) return online_platform_badges_setting(s) ? "ON" : "OFF";
         return d.movie_zoom ? "ZOOM" : "BARS";
     }
     case Page::performance: {
         const auto d = display_settings(s);
-        if (r == 0) return d.gameplay_fps == GameplayFrameRate::native ? "NATIVE 30" : "60 FPS";
+        if (r == 0) return d.gameplay_fps == GameplayFrameRate::native ? "30 FPS" : "60 FPS";
         if (r == 2) return d.vita_performance ? "PERF." : "STANDARD";
-        return d.resolution == InternalResolution::native ? "640X448" : "WINDOW SCALE";
+        return d.resolution == InternalResolution::native ? "640X448" : "WINDOW";
     }
     case Page::mods: return mod_value(r);
     case Page::character: return r == 0 ? play_as_label(play_as_setting(s)) : std::string("NEXT");
     case Page::touch: {
         switch (r) {
-        case 0: return "EDIT LAYOUT";
+        case 0: return "EDIT";
         case 1: return std::to_string(std::lround(touch_setting_float(s, "touch_button_scale", 1.0F, 0.65F, 1.5F) * 100.0F)) + "%";
         case 2: return std::to_string(std::lround(touch_setting_float(s, "touch_stick_scale", 1.0F, 0.65F, 1.5F) * 100.0F)) + "%";
         case 3: return std::to_string(std::lround(touch_setting_float(s, "touch_bumper_scale", 1.35F, 0.65F, 1.50F) * 100.0F)) + "%";
