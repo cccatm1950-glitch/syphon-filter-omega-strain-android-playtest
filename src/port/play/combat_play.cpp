@@ -89,6 +89,8 @@ struct CombatPlaySession::Impl {
     PadWeaponState pad;
     PlayerTargetingState state;
     std::vector<TargetHandle> recent;              // input +ec
+    // Android touch R1 keeps target lock engaged while hostile AI is actively aiming at the player.
+    bool touch_r1_combat_auto_lock{};
     std::vector<float> shake;                      // actor +352c
     std::int32_t fp{};
     std::vector<CombatBackpack> backpacks;
@@ -1478,6 +1480,27 @@ struct CombatPlaySession::Impl {
         return h;
     }
 
+    // Match the target manager's own threat tier: a valid enemy character is actively
+    // engaging when its aim controller targets this actor, aim progress exceeds 0.75,
+    // and it is within the manager's 200-unit squared-distance threshold.
+    bool has_engaged_enemy(std::size_t a){
+        const auto h=pick_host(a);
+        const auto origin=h.position_e4(h.actor);
+        for(const auto& candidate:h.candidates){
+            if(candidate.object==0||h.object_id(candidate.object)!=candidate.id)continue;
+            if(candidate.object==h.actor)continue;
+            const auto root=h.root_bytes(candidate.object);
+            if(root[0]==0||root[1]==0||root[2]!=0)continue;
+            if(!h.enemy(candidate.object)||h.kind_c4(candidate.object)!=2)continue;
+            const auto threat=h.controller(candidate.object);
+            if(!threat||threat->aim_target!=h.actor||!(threat->progress>0.75F))continue;
+            const auto p=h.position_e4(candidate.object);
+            const float dx=p[0]-origin[0],dy=p[1]-origin[1],dz=p[2]-origin[2];
+            if((dx*dx+dy*dy)+dz*dz<200.0F)return true;
+        }
+        return false;
+    }
+
     std::array<float,2> aim_update(std::size_t a,std::uint64_t target,std::int32_t item,std::int32_t subtarget){
         auto& s=world.actor(a);
         WeaponAimInput in;
@@ -1685,7 +1708,28 @@ struct CombatPlaySession::Impl {
         const auto released=update_target_markers(hud,registered,world.actor(a).handle(),pad,state,hh);   // 0022c210
         frame.hud_none.push_back(released);
         if(config.lock_hud)for(std::size_t i=0;i<released;++i){TargetingEvent n;n.type=TargetingEvent::Type::hud_none_280;config.lock_hud(n);}
-        const auto events=run_player_targeting(pad,state,input.r1,input.l1,input.dt,targeting_host(a));         // 00247d60
+        bool r1=input.r1;
+        const bool engaged=has_engaged_enemy(a);
+        if(input.touch_r1_tap){
+            if(touch_r1_combat_auto_lock&&engaged){
+                // A single tap while combat auto-lock is active advances to another target.
+                state.r1_a8=0;
+                state.recheck_failed_bc=0;
+            }else if(!input.touch_r1_latched&&engaged){
+                // The touch toggle was tapped off, but an enemy is actively engaging:
+                // retain lock and use this tap as the target-swap command.
+                touch_r1_combat_auto_lock=true;
+                state.r1_a8=0;
+                state.recheck_failed_bc=0;
+            }else if(!engaged){
+                touch_r1_combat_auto_lock=false;
+            }
+        }
+        if(touch_r1_combat_auto_lock){
+            if(engaged)r1=true;
+            else touch_r1_combat_auto_lock=false;
+        }
+        const auto events=run_player_targeting(pad,state,r1,input.l1,input.dt,targeting_host(a));         // 00247d60
         for(const auto& e:events){
             frame.targeting.push_back(e);
             using T=TargetingEvent::Type;
