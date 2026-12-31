@@ -297,7 +297,11 @@ struct VitaLoadPhases{
 VitaLoadPhases vita_load_phases;
 #define VITA_LOAD_PHASE(disc,phase) vita_load_phases.mark(disc,phase)
 #else
+#ifdef OMEGA_ANDROID
+#define VITA_LOAD_PHASE(disc,phase) do{(void)sizeof(&(disc));omega::pump_android_loading_screen();}while(false)
+#else
 #define VITA_LOAD_PHASE(disc,phase) do{(void)sizeof(&(disc));}while(false)
+#endif
 #endif
 
 std::string narrow(const std::wstring& text){
