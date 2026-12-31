@@ -197,13 +197,13 @@ LoadingScreenHost::LoadingScreenHost(std::unique_ptr<LoadingScreenAssets> assets
         const bool wide_menu = frame_wide(window.width(), window.height()) && !frame_movie_zoom_setting();
         if (!wide_menu)
             for (GuiDrawBatch& batch : list.batches) batch.port_picture = true;
+        const float black[4] = {0, 0, 0, 1};
+        gfx::clear_target(*window.gfx(), window.back_buffer(), black);
         const bool wide_background =
             wide_menu && renderer.draw_wide_background("loading." + level_, window.back_buffer(),
                                                         window.width(), window.height());
         renderer.set_wide_edge_extend(wide_menu && !wide_background);
         renderer.set_wide_menu(wide_menu);
-        const float black[4] = {0, 0, 0, 1};
-        gfx::clear_target(*window.gfx(), window.back_buffer(), black);
         renderer.draw(list, window.back_buffer(), window.width(), window.height());
         renderer.set_wide_menu(false);
         renderer.set_wide_edge_extend(false);
