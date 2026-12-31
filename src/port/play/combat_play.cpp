@@ -1709,8 +1709,11 @@ struct CombatPlaySession::Impl {
         frame.hud_none.push_back(released);
         if(config.lock_hud)for(std::size_t i=0;i<released;++i){TargetingEvent n;n.type=TargetingEvent::Type::hud_none_280;config.lock_hud(n);}
         bool r1=input.r1;
-        const bool engaged=has_engaged_enemy(a);
-        if(input.touch_r1_tap){
+        // Outside active mission play, the Android touch R1 remains a plain tap toggle.
+        // Clear the mission-only override so it cannot leak into menus, briefing, loadout, or debrief.
+        if(!input.mission_active)touch_r1_combat_auto_lock=false;
+        const bool engaged=input.mission_active&&has_engaged_enemy(a);
+        if(input.mission_active&&input.touch_r1_tap){
             if(touch_r1_combat_auto_lock&&engaged){
                 // A single tap while combat auto-lock is active advances to another target.
                 state.r1_a8=0;
@@ -1725,7 +1728,7 @@ struct CombatPlaySession::Impl {
                 touch_r1_combat_auto_lock=false;
             }
         }
-        if(touch_r1_combat_auto_lock){
+        if(input.mission_active&&touch_r1_combat_auto_lock){
             if(engaged)r1=true;
             else touch_r1_combat_auto_lock=false;
         }
