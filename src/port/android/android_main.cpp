@@ -353,7 +353,9 @@ void assign_touch_target(AndroidTouchFinger& finger, float x, float y, float wid
             finger.start_x = px;
             finger.start_y = py;
             finger.radius = unit * 0.0357F * std::clamp(layout_settings.stick_scale,control_scale_min,control_scale_max) *
-                            std::clamp(layout_settings.move_calibration, 0.65F, 1.50F);
+                            (role == TouchRole::left_stick
+                                ? std::clamp(layout_settings.move_calibration, 0.65F, 1.50F)
+                                : 1.0F);
             found = true;
         }
     };
