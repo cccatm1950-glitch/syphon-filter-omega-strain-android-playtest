@@ -181,6 +181,39 @@ LoadingScreenHost::LoadingScreenHost(std::unique_ptr<LoadingScreenAssets> assets
             "loading screen " + level_, options_.stall_seconds,
             [this]() -> std::int64_t { return ended_ ? -(++ended_ticks_) : frames_.load(); },
             [this] { return stall_state(); });
+#ifdef OMEGA_ANDROID
+    // Android's EGL context is owned by the activity thread, so the normal loading
+    // worker cannot present into the game window. Draw the mission's first briefing
+    // frame synchronously on the activity thread; the worker remains hidden and
+    // keeps the existing loading lifecycle without touching EGL.
+    if (options_.hidden && options_.host) {
+        HostWindow& window = *options_.host;
+        window.pump_events();
+        GuiRenderer renderer(window.gfx());
+        renderer.set_frame_fit(true);
+        for (const auto& [slot, image] : assets_->images()) renderer.set_texture(slot, *image);
+        IeDrawState draw;
+        GuiDrawList list = loading_frame(*assets_, draw, 0, loading_text_expansion(window.width(), window.height()));
+        const bool wide_menu = frame_wide(window.width(), window.height()) && !frame_movie_zoom_setting();
+        if (!wide_menu)
+            for (GuiDrawBatch& batch : list.batches) batch.port_picture = true;
+        const float black[4] = {0, 0, 0, 1};
+        gfx::clear_target(*window.gfx(), window.back_buffer(), black);
+        const bool wide_background =
+            wide_menu && renderer.draw_wide_background("loading." + level_, window.back_buffer(),
+                                                        window.width(), window.height());
+        renderer.set_wide_edge_extend(wide_menu && !wide_background);
+        renderer.set_wide_menu(wide_menu);
+        renderer.draw(list, window.back_buffer(), window.width(), window.height());
+        renderer.set_wide_menu(false);
+        renderer.set_wide_edge_extend(false);
+#ifndef __vita__
+        if (wide_menu && !wide_background && !list.batches.empty() && renderer.wide_edge_images() == 0)
+            renderer.draw_wide_fill(window.back_buffer(), window.width(), window.height());
+#endif
+        (void)window.present();
+    }
+#endif
     run_ = std::make_shared<Run>();
     run_->completion = HostThread::loading_screen().run([this] { run(); });
 }

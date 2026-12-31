@@ -5269,7 +5269,10 @@ std::optional<std::uint32_t> mods_texture_cap_flag;   // --mods-texture-cap <MB>
             // keep the Android loading screen off the window to avoid stealing the
             // activity's current context during the front-end -> mission handoff.
             loading_options.hidden=true;
-            loading_options.host=nullptr;
+            // The loading worker stays hidden (it cannot own the activity's EGL
+            // context), but supplies the window so LoadingScreenHost can present
+            // its initial mission briefing frame synchronously on this thread.
+            loading_options.host=host_window.get();
 #else
             loading_options.hidden=frontend_hidden;
             loading_options.host=host_window.get();
