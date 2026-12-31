@@ -40,6 +40,7 @@ class StallWatch;
 class DiscImage;
 struct GuiDiscFonts;
 class GuiHogTextures;
+class GuiRenderer;
 struct Texture;
 
 struct LoadingScreenAssets {
@@ -95,6 +96,10 @@ void start_loading_screen_thread(bool offscreen);
 // (after its creation finished) on the calling thread; play_main's teardown calls it after the last LoadingScreenHost,
 // so no device is left to the static destructors at the process exit. A later hidden screen makes its own.
 void release_loading_screen_device();
+#ifdef OMEGA_ANDROID
+// Advances the active mission briefing on the EGL-owning activity thread.
+void pump_android_loading_screen();
+#endif
 
 class LoadingScreenHost {
 public:
@@ -107,6 +112,10 @@ public:
     // Answers the frames drawn; rethrows a thread failure. Port-only (132mt3): the session's host thread finishes this
     // screen's run (it is not ended: start_loading_screen_thread).
     std::int64_t stop();
+#ifdef OMEGA_ANDROID
+    // Called only by the activity thread at mission-loading checkpoints.
+    void pump_android_frame();
+#endif
     // The user closed the window during the load.
     bool closed() const { return closed_; }
     std::optional<std::filesystem::path> capture() const { return capture_; }
@@ -135,6 +144,11 @@ private:
     struct Run;                  // port-only (132mt3): this screen's run on the session thread
     std::shared_ptr<Run> run_;
     bool stopped_ = false;
+#ifdef OMEGA_ANDROID
+    std::unique_ptr<GuiRenderer> android_renderer_;
+    IeDrawState android_draw_;
+    std::uint64_t android_ticks_ = 0;
+#endif
 };
 
 }  // namespace omega
