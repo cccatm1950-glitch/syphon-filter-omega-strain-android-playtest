@@ -5012,6 +5012,7 @@ std::optional<std::uint32_t> mods_texture_cap_flag;   // --mods-texture-cap <MB>
                 touch.opacity = read_gamepad_float("touch_opacity", 1.0F);
                 touch.stick_deadzone = read_gamepad_float("touch_stick_deadzone", 0.12F);
                 touch.stick_sensitivity = read_gamepad_float("touch_stick_sensitivity", 1.0F);
+                touch.move_calibration = read_gamepad_float("touch_move_calibration", 1.0F);
                 for (std::size_t i = 0; i < touch.positions.size(); ++i) {
                     const std::string prefix = "touch_pos_" + std::to_string(i);
                     const auto read_position = [&](const std::string& key, float fallback) {
@@ -5029,6 +5030,7 @@ std::optional<std::uint32_t> mods_texture_cap_flag;   // --mods-texture-cap <MB>
                 touch.opacity = std::clamp(touch.opacity, 0.2F, 1.0F);
                 touch.stick_deadzone = std::clamp(touch.stick_deadzone, 0.0F, 0.45F);
                 touch.stick_sensitivity = std::clamp(touch.stick_sensitivity, 0.25F, 2.0F);
+                touch.move_calibration = std::clamp(touch.move_calibration, 0.65F, 1.50F);
                 gfx::touch_layout::set_settings(touch);
 #endif
             }catch(const std::exception& e){std::cerr<<"Port Settings page (port-only): "<<e.what()<<"\n";}
