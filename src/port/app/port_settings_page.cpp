@@ -57,10 +57,10 @@ constexpr std::array<const char*, PortSettingsPage::page_count> page_names{
 // 134pc1 (PORT-ONLY): the CHARACTER page's rows after PAGE.
 constexpr std::array<const char*, 2> character_rows{"PLAY AS", "PORT-ONLY"};
 constexpr std::array<const char*, 4> gamepad_rows{"DEADZONE", "STICK SENSITIVITY", "INVERT LOOK Y", "SWAP STICKS"};
-constexpr std::array<const char*, 9> touch_rows{"EDIT LAYOUT", "BUTTON SIZE", "STICK SIZE", "BUMPER SIZE", "OPACITY", "STICK DEADZONE", "STICK SENSITIVITY", "RESET LAYOUT", "RESET TUNING"};
+constexpr std::array<const char*, 9> touch_rows{"EDIT LAYOUT", "BUTTON SIZE", "STICK SIZE", "BUMPER SIZE", "OPACITY", "MOVE CALIBRATION", "STICK SENSITIVITY", "RESET LAYOUT", "RESET TUNING"};
 constexpr std::array<float, 7> touch_sizes{0.65F, 0.80F, 0.90F, 1.0F, 1.15F, 1.30F, 1.50F};
 constexpr std::array<float, 5> touch_opacities{0.30F, 0.50F, 0.70F, 0.85F, 1.0F};
-constexpr std::array<float, 6> touch_deadzones{0.05F, 0.08F, 0.12F, 0.16F, 0.20F, 0.25F};
+constexpr std::array<float, 6> touch_calibrations{0.65F, 0.80F, 0.90F, 1.0F, 1.15F, 1.30F};
 constexpr std::array<float, 6> touch_sensitivities{0.50F, 0.75F, 1.0F, 1.25F, 1.50F, 2.0F};
 float touch_setting_float(const PortSettings& s, const char* key, float fallback, float low, float high) {
     const auto raw = port_setting_value(s, key);
@@ -473,7 +473,7 @@ std::string PortSettingsPage::value(std::int32_t row) const {
         case 2: return std::to_string(std::lround(touch_setting_float(s, "touch_stick_scale", 1.0F, 0.65F, 1.5F) * 100.0F)) + "%";
         case 3: return std::to_string(std::lround(touch_setting_float(s, "touch_bumper_scale", 1.35F, 0.65F, 1.50F) * 100.0F)) + "%";
         case 4: return std::to_string(std::lround(touch_setting_float(s, "touch_opacity", 1.0F, 0.2F, 1.0F) * 100.0F)) + "%";
-        case 5: return std::to_string(std::lround(touch_setting_float(s, "touch_stick_deadzone", 0.12F, 0.0F, 0.45F) * 100.0F)) + "%";
+        case 5: return std::to_string(std::lround(touch_setting_float(s, "touch_move_calibration", 1.0F, 0.65F, 1.50F) * 100.0F)) + "%";
         case 6: return std::to_string(std::lround(touch_setting_float(s, "touch_stick_sensitivity", 1.0F, 0.25F, 2.0F) * 100.0F)) + "%";
         case 7: return "RESET";
         default: return "RESET";
@@ -569,18 +569,19 @@ bool PortSettingsPage::act(std::int32_t row, Action a) {
             set_port_setting(s, "touch_bumper_scale", "1.35");
             set_port_setting(s, "touch_opacity", "1");
             set_port_setting(s, "touch_stick_deadzone", "0.12");
+            set_port_setting(s, "touch_move_calibration", "1");
             set_port_setting(s, "touch_stick_sensitivity", "1");
             commit(s, "TOUCH CONTROL TUNING DEFAULTS");
             return true;
         }
-        const char* keys[] = {"", "touch_button_scale", "touch_stick_scale", "touch_bumper_scale", "touch_opacity", "touch_stick_deadzone", "touch_stick_sensitivity"};
-        const float defaults[] = {0.0F, 1.0F, 1.0F, 1.35F, 1.0F, 0.12F, 1.0F};
-        const float lows[] = {0.0F, 0.65F, 0.65F, 0.65F, 0.2F, 0.0F, 0.25F};
-        const float highs[] = {0.0F, 1.5F, 1.5F, 1.5F, 1.0F, 0.45F, 2.0F};
+        const char* keys[] = {"", "touch_button_scale", "touch_stick_scale", "touch_bumper_scale", "touch_opacity", "touch_move_calibration", "touch_stick_sensitivity"};
+        const float defaults[] = {0.0F, 1.0F, 1.0F, 1.35F, 1.0F, 1.0F, 1.0F};
+        const float lows[] = {0.0F, 0.65F, 0.65F, 0.65F, 0.2F, 0.65F, 0.25F};
+        const float highs[] = {0.0F, 1.5F, 1.5F, 1.5F, 1.0F, 1.50F, 2.0F};
         const std::vector<float> values = r == 1 || r == 2 ? std::vector<float>(touch_sizes.begin(), touch_sizes.end()) :
             r == 3 ? std::vector<float>(touch_sizes.begin(), touch_sizes.end()) :
             r == 4 ? std::vector<float>(touch_opacities.begin(), touch_opacities.end()) :
-            r == 5 ? std::vector<float>(touch_deadzones.begin(), touch_deadzones.end()) :
+            r == 5 ? std::vector<float>(touch_calibrations.begin(), touch_calibrations.end()) :
                      std::vector<float>(touch_sensitivities.begin(), touch_sensitivities.end());
         const float current = touch_setting_float(s, keys[r], defaults[r], lows[r], highs[r]);
         std::size_t at = 0;
