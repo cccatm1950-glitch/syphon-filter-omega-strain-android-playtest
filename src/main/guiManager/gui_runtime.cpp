@@ -9544,23 +9544,7 @@ void GuiRuntime::ps_init(Widget* w) {
         Widget* label = find(w, "ps_label" + n);
         o.labels.push_back(label);
         o.backgrounds.push_back(find(w, "ps_background" + n));
-        // The PORTSETTINGS asset gives labels a narrow text rectangle. Extend
-        // each label only through the free column before its value button, so
-        // long names remain readable without colliding with the value or its
-        // fixed-width focus brackets. rect[2] is the text width in GUI units.
-        if (label) {
-            constexpr float label_value_gap = 12.0F;
-            const float available = v->rect[0] - label->rect[0] - label_value_gap;
-            if (available > label->rect[2]) label->rect[2] = available;
-        }
     }
-    // All value buttons share the widest authored value slot. This keeps the
-    // focus brackets a stable width from row to row while leaving their text
-    // inside the same right-hand column.
-    float value_slot_width = 0.0F;
-    for (Widget* v : o.values) value_slot_width = std::max(value_slot_width, v->rect[2]);
-    if (value_slot_width > 0.0F)
-        for (Widget* v : o.values) v->rect[2] = value_slot_width;
     o.title = find(w, "ps_title");
 }
 
