@@ -15,6 +15,10 @@
 //   PERFORMANCE issue #4: GAMEPLAY FPS (native 29.97 Hz or enhanced 60 Hz, applied at the next level) and
 //              RESOLUTION (native 640 x 448 picture density or the window resolution times render_scale)
 //              On Vita, VITA MODE toggles reduced rendering (vita_performance), applied immediately.
+//   GAMEPAD    Android physical-controller deadzone, stick sensitivity, invert-look and stick-swap controls.
+//   TOUCH CONTROLS (Android) layout editing, control sizing/opacity, left-stick MOVE CALIBRATION, sensitivity,
+//              and a combined RESET ALL action. Calibration changes movement travel only; right-stick aim uses
+//              a finer response curve so small aiming drags have more precision.
 //   MODS       (checkpoint 132md4) mods (ALL MODS) and one row per mod folder of the mods folder (mod.<folder>=0|1,
 //              over its manifest's enabled=), in resolution order; more than 7 mods: 6 a time and MORE MODS. A mod
 //              change applies at the next start (the assets of a running session are not reloaded): a row whose

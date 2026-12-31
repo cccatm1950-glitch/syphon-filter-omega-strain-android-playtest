@@ -297,7 +297,11 @@ struct VitaLoadPhases{
 VitaLoadPhases vita_load_phases;
 #define VITA_LOAD_PHASE(disc,phase) vita_load_phases.mark(disc,phase)
 #else
+#ifdef OMEGA_ANDROID
+#define VITA_LOAD_PHASE(disc,phase) do{(void)sizeof(&(disc));omega::pump_android_loading_screen();}while(false)
+#else
 #define VITA_LOAD_PHASE(disc,phase) do{(void)sizeof(&(disc));}while(false)
+#endif
 #endif
 
 std::string narrow(const std::wstring& text){
@@ -5012,6 +5016,7 @@ std::optional<std::uint32_t> mods_texture_cap_flag;   // --mods-texture-cap <MB>
                 touch.opacity = read_gamepad_float("touch_opacity", 1.0F);
                 touch.stick_deadzone = read_gamepad_float("touch_stick_deadzone", 0.12F);
                 touch.stick_sensitivity = read_gamepad_float("touch_stick_sensitivity", 1.0F);
+                touch.move_calibration = read_gamepad_float("touch_move_calibration", 1.0F);
                 for (std::size_t i = 0; i < touch.positions.size(); ++i) {
                     const std::string prefix = "touch_pos_" + std::to_string(i);
                     const auto read_position = [&](const std::string& key, float fallback) {
@@ -5029,6 +5034,7 @@ std::optional<std::uint32_t> mods_texture_cap_flag;   // --mods-texture-cap <MB>
                 touch.opacity = std::clamp(touch.opacity, 0.2F, 1.0F);
                 touch.stick_deadzone = std::clamp(touch.stick_deadzone, 0.0F, 0.45F);
                 touch.stick_sensitivity = std::clamp(touch.stick_sensitivity, 0.25F, 2.0F);
+                touch.move_calibration = std::clamp(touch.move_calibration, 0.65F, 1.50F);
                 gfx::touch_layout::set_settings(touch);
 #endif
             }catch(const std::exception& e){std::cerr<<"Port Settings page (port-only): "<<e.what()<<"\n";}
@@ -5324,10 +5330,11 @@ std::optional<std::uint32_t> mods_texture_cap_flag;   // --mods-texture-cap <MB>
             host_window->log_handoff("front end hand-off to "+mission+" (loading screen)");
             LoadingHostOptions loading_options;
 #ifdef OMEGA_ANDROID
-            // The loading-screen host is a separate thread; Android GLES remains
-            // bound to the activity thread until explicit context transfer is added.
+            // Keep the worker hidden because Android GLES belongs to the activity
+            // thread, but retain the host so LoadingScreenHost can present the
+            // initial briefing frame synchronously on that owning thread.
             loading_options.hidden=true;
-            loading_options.host=nullptr;
+            loading_options.host=host_window.get();
 #else
             loading_options.hidden=frontend_hidden;
             loading_options.host=frontend_hidden?nullptr:host_window.get();
@@ -20149,6 +20156,9 @@ std::set<std::uint32_t> lan_joiner_authored;   // 134lt9: the joiner's authored 
                 if(combat_session){
                     // The fire requests queued last frame, then the actors' combat stages inside the step.
                     CombatPlayInput combat_input;combat_input.square=gated.square_f9c;combat_input.r1=gated.r1_f90!=0.0F;
+                    combat_input.touch_r1_tap=pad&&pad->pad.touch_r1_tap;
+                    combat_input.touch_r1_latched=pad&&pad->pad.touch_r1_latched;
+                    combat_input.mission_active=mission_host!=nullptr&&!level_end_next.has_value();
                     combat_input.l1=gated.l1_f94!=0.0F;combat_input.dt=step_dt;
                     combat_input.now_ms=static_cast<std::uint32_t>(std::floor(elapsed*1000.0));
                     combat_input.dpad_right=gated.right_f88;

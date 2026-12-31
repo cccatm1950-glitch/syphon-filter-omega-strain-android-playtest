@@ -46,6 +46,7 @@ struct Settings {
     float opacity = 1.0F;
     float stick_deadzone = 0.12F;
     float stick_sensitivity = 1.0F;
+    float move_calibration = 1.0F;
 };
 Settings get_settings();
 void set_settings(const Settings& settings);

@@ -86,6 +86,10 @@ std::optional<Ds2Pad> android_gamepad_state() {
     if (g_android_virtual_gamepad) {
         const auto& touch = *g_android_virtual_gamepad;
         merged.held |= touch.held;
+        merged.touch_r1_tap = touch.touch_r1_tap;
+        merged.touch_r1_latched = touch.touch_r1_latched;
+        // A tap is an edge event: consume it once when the game reads the pad.
+        g_android_virtual_gamepad->touch_r1_tap = false;
         for (std::size_t i = 0; i < merged.pressure.size(); ++i)
             merged.pressure[i] = std::max(merged.pressure[i], touch.pressure[i]);
         if (g_android_virtual_axes_active) {

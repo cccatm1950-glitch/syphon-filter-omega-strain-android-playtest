@@ -57,10 +57,10 @@ constexpr std::array<const char*, PortSettingsPage::page_count> page_names{
 // 134pc1 (PORT-ONLY): the CHARACTER page's rows after PAGE.
 constexpr std::array<const char*, 2> character_rows{"PLAY AS", "PORT-ONLY"};
 constexpr std::array<const char*, 4> gamepad_rows{"DEADZONE", "STICK SENSITIVITY", "INVERT LOOK Y", "SWAP STICKS"};
-constexpr std::array<const char*, 9> touch_rows{"EDIT LAYOUT", "BUTTON SIZE", "STICK SIZE", "BUMPER SIZE", "OPACITY", "STICK DEADZONE", "STICK SENSITIVITY", "RESET LAYOUT", "RESET TUNING"};
+constexpr std::array<const char*, 8> touch_rows{"EDIT LAYOUT", "BUTTON SIZE", "STICK SIZE", "BUMPER SIZE", "OPACITY", "MOVE CALIBRATION", "STICK SENSITIVITY", "RESET ALL"};
 constexpr std::array<float, 7> touch_sizes{0.65F, 0.80F, 0.90F, 1.0F, 1.15F, 1.30F, 1.50F};
 constexpr std::array<float, 5> touch_opacities{0.30F, 0.50F, 0.70F, 0.85F, 1.0F};
-constexpr std::array<float, 6> touch_deadzones{0.05F, 0.08F, 0.12F, 0.16F, 0.20F, 0.25F};
+constexpr std::array<float, 6> touch_calibrations{0.65F, 0.80F, 0.90F, 1.0F, 1.15F, 1.30F};
 constexpr std::array<float, 6> touch_sensitivities{0.50F, 0.75F, 1.0F, 1.25F, 1.50F, 2.0F};
 float touch_setting_float(const PortSettings& s, const char* key, float fallback, float low, float high) {
     const auto raw = port_setting_value(s, key);
@@ -426,7 +426,7 @@ std::string PortSettingsPage::value(std::int32_t row) const {
                 return std::to_string(std::lround(vita_render_scale(d.render_scale) * 100.0F)) + "%";
             return number(d.render_scale) + "X";
         case 4: return on_off(d.frame_overlay);
-        case 5: return binding_value(s, {"frame_overlay_key", "OVERLAY KEY", true});
+        case 5: return binding_value(s, {"frame_overlay_key", "OVERLAY BTN", true});
         case 6: return on_off(background_audio_setting(s));
         default: return std::to_string(d.hud_margin) + "%";
         }
@@ -444,7 +444,7 @@ std::string PortSettingsPage::value(std::int32_t row) const {
             return n == 0 ? std::string("DEFAULT") : "CUSTOM (" + std::to_string(n) + ")";
         }
         case 6: return std::to_string(display_settings(s).fov) + "%";  // 132ws3
-        case 7: return display_settings(s).renderer == PcRenderer::vulkan ? "VULKAN" : "DIRECT3D 11";  // 132vk1 (PC)
+        case 7: return display_settings(s).renderer == PcRenderer::vulkan ? "VULKAN" : "D3D11";  // 132vk1 (PC)
         }
         return {};
     }
@@ -455,25 +455,25 @@ std::string PortSettingsPage::value(std::int32_t row) const {
             std::transform(v.begin(), v.end(), v.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
             return v;
         }
-        if (r == 2) return online_platform_badges_setting(s) ? "ON (NEXT START)" : "OFF";
+        if (r == 2) return online_platform_badges_setting(s) ? "ON" : "OFF";
         return d.movie_zoom ? "ZOOM" : "BARS";
     }
     case Page::performance: {
         const auto d = display_settings(s);
-        if (r == 0) return d.gameplay_fps == GameplayFrameRate::native ? "NATIVE 30" : "ENHANCED 60";
-        if (r == 2) return d.vita_performance ? "PERFORMANCE" : "STANDARD";
-        return d.resolution == InternalResolution::native ? "NATIVE 640X448" : "WINDOW SCALE";
+        if (r == 0) return d.gameplay_fps == GameplayFrameRate::native ? "30 FPS" : "60 FPS";
+        if (r == 2) return d.vita_performance ? "PERF." : "STANDARD";
+        return d.resolution == InternalResolution::native ? "640X448" : "WINDOW";
     }
     case Page::mods: return mod_value(r);
-    case Page::character: return r == 0 ? play_as_label(play_as_setting(s)) : std::string("NEXT LEVEL");
+    case Page::character: return r == 0 ? play_as_label(play_as_setting(s)) : std::string("NEXT");
     case Page::touch: {
         switch (r) {
-        case 0: return "DRAG CONTROLS";
+        case 0: return "EDIT";
         case 1: return std::to_string(std::lround(touch_setting_float(s, "touch_button_scale", 1.0F, 0.65F, 1.5F) * 100.0F)) + "%";
         case 2: return std::to_string(std::lround(touch_setting_float(s, "touch_stick_scale", 1.0F, 0.65F, 1.5F) * 100.0F)) + "%";
         case 3: return std::to_string(std::lround(touch_setting_float(s, "touch_bumper_scale", 1.35F, 0.65F, 1.50F) * 100.0F)) + "%";
         case 4: return std::to_string(std::lround(touch_setting_float(s, "touch_opacity", 1.0F, 0.2F, 1.0F) * 100.0F)) + "%";
-        case 5: return std::to_string(std::lround(touch_setting_float(s, "touch_stick_deadzone", 0.12F, 0.0F, 0.45F) * 100.0F)) + "%";
+        case 5: return std::to_string(std::lround(touch_setting_float(s, "touch_move_calibration", 1.0F, 0.65F, 1.50F) * 100.0F)) + "%";
         case 6: return std::to_string(std::lround(touch_setting_float(s, "touch_stick_sensitivity", 1.0F, 0.25F, 2.0F) * 100.0F)) + "%";
         case 7: return "RESET";
         default: return "RESET";
@@ -560,27 +560,25 @@ bool PortSettingsPage::act(std::int32_t row, Action a) {
             return true;
         }
         if (r == 7) {
-            if (hooks_.touch_layout_reset) hooks_.touch_layout_reset();
-            return true;
-        }
-        if (r == 8) {
             set_port_setting(s, "touch_button_scale", "1");
             set_port_setting(s, "touch_stick_scale", "1");
             set_port_setting(s, "touch_bumper_scale", "1.35");
             set_port_setting(s, "touch_opacity", "1");
             set_port_setting(s, "touch_stick_deadzone", "0.12");
+            set_port_setting(s, "touch_move_calibration", "1");
             set_port_setting(s, "touch_stick_sensitivity", "1");
-            commit(s, "TOUCH CONTROL TUNING DEFAULTS");
+            commit(s, "TOUCH CONTROLS AND LAYOUT RESET");
+            if (hooks_.touch_layout_reset) hooks_.touch_layout_reset();
             return true;
         }
-        const char* keys[] = {"", "touch_button_scale", "touch_stick_scale", "touch_bumper_scale", "touch_opacity", "touch_stick_deadzone", "touch_stick_sensitivity"};
-        const float defaults[] = {0.0F, 1.0F, 1.0F, 1.35F, 1.0F, 0.12F, 1.0F};
-        const float lows[] = {0.0F, 0.65F, 0.65F, 0.65F, 0.2F, 0.0F, 0.25F};
-        const float highs[] = {0.0F, 1.5F, 1.5F, 1.5F, 1.0F, 0.45F, 2.0F};
+        const char* keys[] = {"", "touch_button_scale", "touch_stick_scale", "touch_bumper_scale", "touch_opacity", "touch_move_calibration", "touch_stick_sensitivity"};
+        const float defaults[] = {0.0F, 1.0F, 1.0F, 1.35F, 1.0F, 1.0F, 1.0F};
+        const float lows[] = {0.0F, 0.65F, 0.65F, 0.65F, 0.2F, 0.65F, 0.25F};
+        const float highs[] = {0.0F, 1.5F, 1.5F, 1.5F, 1.0F, 1.50F, 2.0F};
         const std::vector<float> values = r == 1 || r == 2 ? std::vector<float>(touch_sizes.begin(), touch_sizes.end()) :
             r == 3 ? std::vector<float>(touch_sizes.begin(), touch_sizes.end()) :
             r == 4 ? std::vector<float>(touch_opacities.begin(), touch_opacities.end()) :
-            r == 5 ? std::vector<float>(touch_deadzones.begin(), touch_deadzones.end()) :
+            r == 5 ? std::vector<float>(touch_calibrations.begin(), touch_calibrations.end()) :
                      std::vector<float>(touch_sensitivities.begin(), touch_sensitivities.end());
         const float current = touch_setting_float(s, keys[r], defaults[r], lows[r], highs[r]);
         std::size_t at = 0;
@@ -650,7 +648,7 @@ bool PortSettingsPage::act(std::int32_t row, Action a) {
                 commit(s, "RENDER SCALE " + std::to_string(std::lround(v * 100.0F)) + "%");
                 return true;
             }
-            if (a == Action::press) return start_entry({"render_scale", "RENDER SCALE"});
+            if (a == Action::press) return start_entry({"render_scale", "SCALE"});
             const float v = render_scales[step<render_scales.size()>(nearest(render_scales, d.render_scale), forward)];
             set_port_setting(s, "render_scale", number(v));
             commit(s, "RENDER SCALE " + number(v));
@@ -661,7 +659,7 @@ bool PortSettingsPage::act(std::int32_t row, Action a) {
             commit(s, std::string("FRAME OVERLAY ") + on_off(!d.frame_overlay));
             return true;
         case 5:
-            if (a == Action::press) return start_capture({"frame_overlay_key", "OVERLAY KEY", true});
+            if (a == Action::press) return start_capture({"frame_overlay_key", "OVERLAY BTN", true});
             set_port_setting(s, "frame_overlay_key", d.frame_overlay_key ? "none" : key_name(vk_f3));
             commit(s, std::string("OVERLAY KEY ") + (d.frame_overlay_key ? "none" : key_name(vk_f3)));
             return true;
@@ -731,7 +729,7 @@ bool PortSettingsPage::act(std::int32_t row, Action a) {
         default: {  // 132vk1 (port-only, PC): the renderer backend, used from the next start (research/VULKAN.md)
             const bool vulkan = display_settings(s).renderer == PcRenderer::vulkan;
             set_port_setting(s, "renderer", vulkan ? "d3d11" : "vulkan");
-            commit(s, std::string("RENDERER ") + (vulkan ? "DIRECT3D 11" : "VULKAN") + " (from the next start)");
+            commit(s, std::string("RENDERER ") + (vulkan ? "D3D11" : "VULKAN") + " (from the next start)");
             return true;
         }
         }
@@ -767,13 +765,13 @@ bool PortSettingsPage::act(std::int32_t row, Action a) {
             const auto v =
                 d.gameplay_fps == GameplayFrameRate::native ? GameplayFrameRate::enhanced_60 : GameplayFrameRate::native;
             set_port_setting(s, "gameplay_fps", gameplay_frame_rate_name(v));
-            commit(s, std::string("GAMEPLAY FPS ") + (v == GameplayFrameRate::native ? "NATIVE 30" : "ENHANCED 60") +
+            commit(s, std::string("GAMEPLAY FPS ") + (v == GameplayFrameRate::native ? "NATIVE 30" : "60 FPS") +
                           " (next level)");
             return true;
         }
         const auto v = d.resolution == InternalResolution::native ? InternalResolution::window : InternalResolution::native;
         set_port_setting(s, "resolution", internal_resolution_name(v));
-        commit(s, std::string("RESOLUTION ") + (v == InternalResolution::native ? "NATIVE 640X448" : "WINDOW SCALE"));
+        commit(s, std::string("RESOLUTION ") + (v == InternalResolution::native ? "640X448" : "WINDOW SCALE"));
         return true;
     }
     case Page::mods: return mod_act(r, a);

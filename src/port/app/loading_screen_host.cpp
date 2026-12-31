@@ -121,6 +121,9 @@ namespace {
 // The session's offscreen device for the hidden front end's captures (made by start_loading_screen_thread on the host
 // thread, before the front end).
 std::mutex g_offscreen_mutex;
+#ifdef OMEGA_ANDROID
+LoadingScreenHost* g_android_loading_host = nullptr;
+#endif
 std::shared_ptr<gfx::Device> g_offscreen;
 std::shared_ptr<HostThread::Completion> g_offscreen_made;
 
@@ -182,40 +185,19 @@ LoadingScreenHost::LoadingScreenHost(std::unique_ptr<LoadingScreenAssets> assets
             [this]() -> std::int64_t { return ended_ ? -(++ended_ticks_) : frames_.load(); },
             [this] { return stall_state(); });
 #ifdef OMEGA_ANDROID
-    // Android's EGL context is owned by the activity thread, so the normal loading
-    // worker cannot present into the game window. Draw the mission's first briefing
-    // frame synchronously on the activity thread; the worker remains hidden and
-    // keeps the existing loading lifecycle without touching EGL.
+    // EGL is activity-thread-affine. Android advances and presents this screen
+    // from explicit mission-loading checkpoints; no worker reads its assets.
     if (options_.hidden && options_.host) {
-        HostWindow& window = *options_.host;
-        window.pump_events();
-        GuiRenderer renderer(window.gfx());
-        renderer.set_frame_fit(true);
-        for (const auto& [slot, image] : assets_->images()) renderer.set_texture(slot, *image);
-        IeDrawState draw;
-        GuiDrawList list = loading_frame(*assets_, draw, 0, loading_text_expansion(window.width(), window.height()));
-        const bool wide_menu = frame_wide(window.width(), window.height()) && !frame_movie_zoom_setting();
-        if (!wide_menu)
-            for (GuiDrawBatch& batch : list.batches) batch.port_picture = true;
-        const float black[4] = {0, 0, 0, 1};
-        gfx::clear_target(*window.gfx(), window.back_buffer(), black);
-        const bool wide_background =
-            wide_menu && renderer.draw_wide_background("loading." + level_, window.back_buffer(),
-                                                        window.width(), window.height());
-        renderer.set_wide_edge_extend(wide_menu && !wide_background);
-        renderer.set_wide_menu(wide_menu);
-        renderer.draw(list, window.back_buffer(), window.width(), window.height());
-        renderer.set_wide_menu(false);
-        renderer.set_wide_edge_extend(false);
-#ifndef __vita__
-        if (wide_menu && !wide_background && !list.batches.empty() && renderer.wide_edge_images() == 0)
-            renderer.draw_wide_fill(window.back_buffer(), window.width(), window.height());
-#endif
-        (void)window.present();
+        g_android_loading_host = this;
+        android_renderer_ = std::make_unique<GuiRenderer>(options_.host->gfx());
+        android_renderer_->set_frame_fit(true);
+        for (const auto& [slot, image] : assets_->images()) android_renderer_->set_texture(slot, *image);
+        pump_android_frame();
     }
-#endif
+#else
     run_ = std::make_shared<Run>();
     run_->completion = HostThread::loading_screen().run([this] { run(); });
+#endif
 }
 
 LoadingScreenHost::~LoadingScreenHost() {
@@ -230,12 +212,52 @@ std::int64_t LoadingScreenHost::stop() {
     stopped_ = true;
     stop_ = true;
     if (run_) run_->completion->wait();
+#ifdef OMEGA_ANDROID
+    if (g_android_loading_host == this) g_android_loading_host = nullptr;
+    android_renderer_.reset();
+#endif
     watch_.reset();
     loading_screen_destroy(assets_->screen);  // 00271cd0
     assets_->globals.screen = nullptr;
     if (failure_) std::rethrow_exception(failure_);
     return frames_;
 }
+
+#ifdef OMEGA_ANDROID
+void LoadingScreenHost::pump_android_frame() {
+    if (stopped_ || !options_.host || !android_renderer_) return;
+    HostWindow& window = *options_.host;
+    window.pump_events();
+    // EE clock is in 10 us ticks; one NTSC field is approximately 1668 ticks.
+    android_ticks_ += 1668;
+    GuiDrawList list = loading_frame(*assets_, android_draw_, android_ticks_,
+                                     loading_text_expansion(window.width(), window.height()));
+    const bool wide_menu = frame_wide(window.width(), window.height()) && !frame_movie_zoom_setting();
+    if (!wide_menu)
+        for (GuiDrawBatch& batch : list.batches) batch.port_picture = true;
+    const float black[4] = {0, 0, 0, 1};
+    gfx::clear_target(*window.gfx(), window.back_buffer(), black);
+    const bool wide_background =
+        wide_menu && android_renderer_->draw_wide_background("loading." + level_, window.back_buffer(),
+                                                               window.width(), window.height());
+    android_renderer_->set_wide_edge_extend(wide_menu && !wide_background);
+    android_renderer_->set_wide_menu(wide_menu);
+    android_renderer_->draw(list, window.back_buffer(), window.width(), window.height());
+    android_renderer_->set_wide_menu(false);
+    android_renderer_->set_wide_edge_extend(false);
+#ifndef __vita__
+    if (wide_menu && !wide_background && !list.batches.empty() && android_renderer_->wide_edge_images() == 0)
+        android_renderer_->draw_wide_fill(window.back_buffer(), window.width(), window.height());
+#endif
+    (void)window.present();
+    ++frames_;
+    phase_ = "activity-thread loading frame";
+}
+
+void pump_android_loading_screen() {
+    if (g_android_loading_host) g_android_loading_host->pump_android_frame();
+}
+#endif
 
 // Port-only (132mt3): what the stall watch logs for this thread.
 std::string LoadingScreenHost::stall_state() const {

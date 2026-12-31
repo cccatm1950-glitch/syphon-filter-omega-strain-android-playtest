@@ -243,22 +243,29 @@ struct AndroidTouchFinger {
     std::uint16_t button = 0;
     std::size_t pressure = static_cast<std::size_t>(-1);
     std::size_t layout_control = static_cast<std::size_t>(-1);
+    std::int64_t down_time_ns = 0;
 };
 std::array<AndroidTouchFinger, 10> g_android_touch_fingers{};
+// Touch R1 uses hybrid targeting: a short tap latches lock, while a long press
+// remains momentary. This latch belongs only to the virtual touch pad.
+bool g_touch_r1_latched = false;
+bool g_touch_r1_tap_pending = false;
+constexpr std::int64_t touch_r1_tap_threshold_ns = 280'000'000LL;
 
 void publish_android_touch_state() {
     omega::Ds2Pad pad{};
     omega::gfx::TouchOverlayState overlay{};
     bool axes_active = false;
     const auto touch_settings = omega::gfx::touch_layout::get_settings();
-    const auto axis = [&](float delta, float radius) {
+    const auto axis = [&](float delta, float radius, float response) {
         float v = std::max(-1.0F, std::min(1.0F, delta / radius));
         const float deadzone = std::clamp(touch_settings.stick_deadzone, 0.0F, 0.45F);
         const float magnitude = std::fabs(v);
         if (magnitude <= deadzone) v = 0.0F;
         else {
             const float remapped = (magnitude - deadzone) / (1.0F - deadzone);
-            v = std::copysign(std::min(1.0F, remapped * std::clamp(touch_settings.stick_sensitivity, 0.25F, 2.0F)), v);
+            const float shaped = std::pow(remapped, response);
+            v = std::copysign(std::min(1.0F, shaped * std::clamp(touch_settings.stick_sensitivity, 0.25F, 2.0F)), v);
         }
         return static_cast<std::uint8_t>(std::lround((v + 1.0F) * 127.5F));
     };
@@ -272,8 +279,9 @@ void publish_android_touch_state() {
         if (finger.role == TouchRole::left_stick || finger.role == TouchRole::right_stick) {
             axes_active = true;
             const float radius = std::max(1.0F, finger.radius);
-            const auto x = axis(finger.x - finger.start_x, radius);
-            const auto y = axis(finger.y - finger.start_y, radius);
+            const float response = finger.role == TouchRole::right_stick ? 1.55F : 1.12F;
+            const auto x = axis(finger.x - finger.start_x, radius, response);
+            const auto y = axis(finger.y - finger.start_y, radius, response);
             if (finger.role == TouchRole::left_stick) {
                 pad.left_x = x; pad.left_y = y;
                 overlay.left_stick_active = true;
@@ -287,11 +295,20 @@ void publish_android_touch_state() {
             }
         }
     }
+    pad.touch_r1_tap = g_touch_r1_tap_pending;
+    pad.touch_r1_latched = g_touch_r1_latched;
+    g_touch_r1_tap_pending = false;
+    if (g_touch_r1_latched) {
+        pad.held |= omega::ds2::r1;
+        pad.pressure[omega::ds2::p_r1] = 0xff;
+        overlay.pressed_buttons |= omega::ds2::r1;
+    }
     omega::set_android_virtual_gamepad_state(pad, axes_active);
     omega::gfx::set_android_touch_overlay_state(overlay);
 }
 void release_android_touch() {
     for (auto& finger : g_android_touch_fingers) finger = {};
+    g_touch_r1_latched = false;
     omega::clear_android_virtual_gamepad_state();
     omega::gfx::set_android_touch_overlay_state({});
 }
@@ -346,9 +363,14 @@ void assign_touch_target(AndroidTouchFinger& finger, float x, float y, float wid
         const float radius = unit * 0.103F * std::clamp(layout_settings.stick_scale,control_scale_min,control_scale_max);
         if (dx * dx + dy * dy <= radius * radius) {
             finger.role = role;
-            finger.start_x = cx;
-            finger.start_y = cy;
-            finger.radius = unit * 0.0357F * std::clamp(layout_settings.stick_scale,control_scale_min,control_scale_max);
+            // Floating-stick neutral point: every new press starts centred under the finger.
+            // This prevents an immediate direction jump when the touch lands away from the visual anchor.
+            finger.start_x = px;
+            finger.start_y = py;
+            finger.radius = unit * 0.0357F * std::clamp(layout_settings.stick_scale,control_scale_min,control_scale_max) *
+                            (role == TouchRole::left_stick
+                                ? std::clamp(layout_settings.move_calibration, 0.65F, 1.50F)
+                                : 1.0F);
             found = true;
         }
     };
@@ -404,6 +426,7 @@ int handle_android_input(android_app* app, AInputEvent* event) {
         const float y = AMotionEvent_getY(event, action_index);
         *finger = {};
         finger->id = id; finger->start_x = finger->x = x; finger->start_y = finger->y = y;
+        finger->down_time_ns = AMotionEvent_getEventTime(event);
         if (omega::gfx::android_touch_layout_edit_mode()) {
             const bool another_drag = std::any_of(g_android_touch_fingers.begin(), g_android_touch_fingers.end(),
                 [&](const AndroidTouchFinger& active) { return active.id >= 0 && active.id != id && active.role == TouchRole::layout_editor; });
@@ -480,6 +503,14 @@ int handle_android_input(android_app* app, AInputEvent* event) {
         if (action_index < AMotionEvent_getPointerCount(event)) {
             if (auto* finger = find_finger(AMotionEvent_getPointerId(event, action_index))) {
                 const bool layout_drag = finger->role == TouchRole::layout_editor;
+                if (!layout_drag && finger->button == omega::ds2::r1) {
+                    const std::int64_t held_ns = std::max<std::int64_t>(0,
+                        AMotionEvent_getEventTime(event) - finger->down_time_ns);
+                    if (held_ns < touch_r1_tap_threshold_ns) {
+                        g_touch_r1_latched = !g_touch_r1_latched;
+                        g_touch_r1_tap_pending = true;
+                    }
+                }
                 *finger = {};
                 if (layout_drag) omega::gfx::touch_layout::set_settings_from_editor(omega::gfx::touch_layout::get_settings());
                 else if (omega::gfx::android_touch_layout_edit_mode()) {

@@ -35,6 +35,9 @@ struct Ds2Pad {
     std::uint16_t held{};                                   // 0055a44c layout
     std::uint8_t right_x{0x80},right_y{0x80},left_x{0x80},left_y{0x80};
     std::array<std::uint8_t,12> pressure{};                 // report bytes 6..17
+    // Android touch-only gesture metadata; these fields are not part of the DS2 wire report.
+    bool touch_r1_tap{};
+    bool touch_r1_latched{};
     std::array<std::uint8_t,18> report() const;             // buttons active low
     static Ds2Pad from_report(const std::array<std::uint8_t,18>& report);
     bool down(std::uint16_t button) const{return (held&button)!=0;}
