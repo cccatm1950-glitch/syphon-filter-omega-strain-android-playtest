@@ -249,6 +249,7 @@ std::array<AndroidTouchFinger, 10> g_android_touch_fingers{};
 // Touch R1 uses hybrid targeting: a short tap latches lock, while a long press
 // remains momentary. This latch belongs only to the virtual touch pad.
 bool g_touch_r1_latched = false;
+bool g_touch_r1_tap_pending = false;
 constexpr std::int64_t touch_r1_tap_threshold_ns = 280'000'000LL;
 
 void publish_android_touch_state() {
@@ -294,6 +295,9 @@ void publish_android_touch_state() {
             }
         }
     }
+    pad.touch_r1_tap = g_touch_r1_tap_pending;
+    pad.touch_r1_latched = g_touch_r1_latched;
+    g_touch_r1_tap_pending = false;
     if (g_touch_r1_latched) {
         pad.held |= omega::ds2::r1;
         pad.pressure[omega::ds2::p_r1] = 0xff;
@@ -502,8 +506,10 @@ int handle_android_input(android_app* app, AInputEvent* event) {
                 if (!layout_drag && finger->button == omega::ds2::r1) {
                     const std::int64_t held_ns = std::max<std::int64_t>(0,
                         AMotionEvent_getEventTime(event) - finger->down_time_ns);
-                    if (held_ns < touch_r1_tap_threshold_ns)
+                    if (held_ns < touch_r1_tap_threshold_ns) {
                         g_touch_r1_latched = !g_touch_r1_latched;
+                        g_touch_r1_tap_pending = true;
+                    }
                 }
                 *finger = {};
                 if (layout_drag) omega::gfx::touch_layout::set_settings_from_editor(omega::gfx::touch_layout::get_settings());
