@@ -5326,10 +5326,11 @@ std::optional<std::uint32_t> mods_texture_cap_flag;   // --mods-texture-cap <MB>
             host_window->log_handoff("front end hand-off to "+mission+" (loading screen)");
             LoadingHostOptions loading_options;
 #ifdef OMEGA_ANDROID
-            // The loading-screen host is a separate thread; Android GLES remains
-            // bound to the activity thread until explicit context transfer is added.
+            // Keep the worker hidden because Android GLES belongs to the activity
+            // thread, but retain the host so LoadingScreenHost can present the
+            // initial briefing frame synchronously on that owning thread.
             loading_options.hidden=true;
-            loading_options.host=nullptr;
+            loading_options.host=host_window.get();
 #else
             loading_options.hidden=frontend_hidden;
             loading_options.host=frontend_hidden?nullptr:host_window.get();
