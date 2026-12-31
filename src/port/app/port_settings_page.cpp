@@ -560,7 +560,6 @@ bool PortSettingsPage::act(std::int32_t row, Action a) {
             return true;
         }
         if (r == 7) {
-            if (hooks_.touch_layout_reset) hooks_.touch_layout_reset();
             set_port_setting(s, "touch_button_scale", "1");
             set_port_setting(s, "touch_stick_scale", "1");
             set_port_setting(s, "touch_bumper_scale", "1.35");
@@ -569,6 +568,7 @@ bool PortSettingsPage::act(std::int32_t row, Action a) {
             set_port_setting(s, "touch_move_calibration", "1");
             set_port_setting(s, "touch_stick_sensitivity", "1");
             commit(s, "TOUCH CONTROLS AND LAYOUT RESET");
+            if (hooks_.touch_layout_reset) hooks_.touch_layout_reset();
             return true;
         }
         const char* keys[] = {"", "touch_button_scale", "touch_stick_scale", "touch_bumper_scale", "touch_opacity", "touch_move_calibration", "touch_stick_sensitivity"};
