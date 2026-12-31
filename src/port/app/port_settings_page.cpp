@@ -57,7 +57,7 @@ constexpr std::array<const char*, PortSettingsPage::page_count> page_names{
 // 134pc1 (PORT-ONLY): the CHARACTER page's rows after PAGE.
 constexpr std::array<const char*, 2> character_rows{"PLAY AS", "PORT-ONLY"};
 constexpr std::array<const char*, 4> gamepad_rows{"DEADZONE", "STICK SENSITIVITY", "INVERT LOOK Y", "SWAP STICKS"};
-constexpr std::array<const char*, 9> touch_rows{"EDIT LAYOUT", "BUTTON SIZE", "STICK SIZE", "BUMPER SIZE", "OPACITY", "MOVE CALIBRATION", "STICK SENSITIVITY", "RESET LAYOUT", "RESET TUNING"};
+constexpr std::array<const char*, 8> touch_rows{"EDIT LAYOUT", "BUTTON SIZE", "STICK SIZE", "BUMPER SIZE", "OPACITY", "MOVE CALIBRATION", "STICK SENSITIVITY", "RESET ALL"};
 constexpr std::array<float, 7> touch_sizes{0.65F, 0.80F, 0.90F, 1.0F, 1.15F, 1.30F, 1.50F};
 constexpr std::array<float, 5> touch_opacities{0.30F, 0.50F, 0.70F, 0.85F, 1.0F};
 constexpr std::array<float, 6> touch_calibrations{0.65F, 0.80F, 0.90F, 1.0F, 1.15F, 1.30F};
@@ -561,9 +561,6 @@ bool PortSettingsPage::act(std::int32_t row, Action a) {
         }
         if (r == 7) {
             if (hooks_.touch_layout_reset) hooks_.touch_layout_reset();
-            return true;
-        }
-        if (r == 8) {
             set_port_setting(s, "touch_button_scale", "1");
             set_port_setting(s, "touch_stick_scale", "1");
             set_port_setting(s, "touch_bumper_scale", "1.35");
@@ -571,7 +568,7 @@ bool PortSettingsPage::act(std::int32_t row, Action a) {
             set_port_setting(s, "touch_stick_deadzone", "0.12");
             set_port_setting(s, "touch_move_calibration", "1");
             set_port_setting(s, "touch_stick_sensitivity", "1");
-            commit(s, "TOUCH CONTROL TUNING DEFAULTS");
+            commit(s, "TOUCH CONTROLS AND LAYOUT RESET");
             return true;
         }
         const char* keys[] = {"", "touch_button_scale", "touch_stick_scale", "touch_bumper_scale", "touch_opacity", "touch_move_calibration", "touch_stick_sensitivity"};
