@@ -251,14 +251,15 @@ void publish_android_touch_state() {
     omega::gfx::TouchOverlayState overlay{};
     bool axes_active = false;
     const auto touch_settings = omega::gfx::touch_layout::get_settings();
-    const auto axis = [&](float delta, float radius) {
+    const auto axis = [&](float delta, float radius, float response) {
         float v = std::max(-1.0F, std::min(1.0F, delta / radius));
         const float deadzone = std::clamp(touch_settings.stick_deadzone, 0.0F, 0.45F);
         const float magnitude = std::fabs(v);
         if (magnitude <= deadzone) v = 0.0F;
         else {
             const float remapped = (magnitude - deadzone) / (1.0F - deadzone);
-            v = std::copysign(std::min(1.0F, remapped * std::clamp(touch_settings.stick_sensitivity, 0.25F, 2.0F)), v);
+            const float shaped = std::pow(remapped, response);
+            v = std::copysign(std::min(1.0F, shaped * std::clamp(touch_settings.stick_sensitivity, 0.25F, 2.0F)), v);
         }
         return static_cast<std::uint8_t>(std::lround((v + 1.0F) * 127.5F));
     };
@@ -272,8 +273,9 @@ void publish_android_touch_state() {
         if (finger.role == TouchRole::left_stick || finger.role == TouchRole::right_stick) {
             axes_active = true;
             const float radius = std::max(1.0F, finger.radius);
-            const auto x = axis(finger.x - finger.start_x, radius);
-            const auto y = axis(finger.y - finger.start_y, radius);
+            const float response = finger.role == TouchRole::right_stick ? 1.55F : 1.12F;
+            const auto x = axis(finger.x - finger.start_x, radius, response);
+            const auto y = axis(finger.y - finger.start_y, radius, response);
             if (finger.role == TouchRole::left_stick) {
                 pad.left_x = x; pad.left_y = y;
                 overlay.left_stick_active = true;
@@ -346,9 +348,12 @@ void assign_touch_target(AndroidTouchFinger& finger, float x, float y, float wid
         const float radius = unit * 0.103F * std::clamp(layout_settings.stick_scale,control_scale_min,control_scale_max);
         if (dx * dx + dy * dy <= radius * radius) {
             finger.role = role;
-            finger.start_x = cx;
-            finger.start_y = cy;
-            finger.radius = unit * 0.0357F * std::clamp(layout_settings.stick_scale,control_scale_min,control_scale_max);
+            // Floating-stick neutral point: every new press starts centred under the finger.
+            // This prevents an immediate direction jump when the touch lands away from the visual anchor.
+            finger.start_x = px;
+            finger.start_y = py;
+            finger.radius = unit * 0.0357F * std::clamp(layout_settings.stick_scale,control_scale_min,control_scale_max) *
+                            std::clamp(layout_settings.move_calibration, 0.65F, 1.50F);
             found = true;
         }
     };
