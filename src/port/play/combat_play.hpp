@@ -428,6 +428,7 @@ struct CombatPlayInput {
     bool r1{};               // R1 held
     bool touch_r1_tap{};      // one-shot Android touch R1 tap gesture
     bool touch_r1_latched{};  // touch R1 toggle state after that gesture
+    bool mission_active{};     // combat-aware touch behavior is restricted to active mission play
     // 00247d60's t0: L1 held and input +b8 clear (+b8 has no writer found,
     // so it is 0); only the subtarget cycle outside the aim view reads it.
     bool l1{};
