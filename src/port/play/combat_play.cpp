@@ -1714,17 +1714,14 @@ struct CombatPlaySession::Impl {
         if(!input.mission_active)touch_r1_combat_auto_lock=false;
         const bool engaged=input.mission_active&&has_engaged_enemy(a);
         if(input.mission_active&&input.touch_r1_tap){
-            if(touch_r1_combat_auto_lock&&engaged){
-                // A single tap while combat auto-lock is active advances to another target.
+            if(engaged){
+                // The first tap acquires combat auto-lock; each later tap cycles targets.
+                // Do not gate acquisition on touch_r1_latched: the Android gesture has
+                // already toggled that bit on the first tap.
+                if(!touch_r1_combat_auto_lock)touch_r1_combat_auto_lock=true;
                 state.r1_a8=0;
                 state.recheck_failed_bc=0;
-            }else if(!input.touch_r1_latched&&engaged){
-                // The touch toggle was tapped off, but an enemy is actively engaging:
-                // retain lock and use this tap as the target-swap command.
-                touch_r1_combat_auto_lock=true;
-                state.r1_a8=0;
-                state.recheck_failed_bc=0;
-            }else if(!engaged){
+            }else{
                 touch_r1_combat_auto_lock=false;
             }
         }
