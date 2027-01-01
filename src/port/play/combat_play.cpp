@@ -1480,12 +1480,12 @@ struct CombatPlaySession::Impl {
         return h;
     }
 
-    // Match the target manager's own threat tier: a valid enemy character is actively
-    // engaging when its aim controller targets this actor, aim progress exceeds 0.75,
-    // and it is within the manager's 200-unit squared-distance threshold.
+    // Combat-aware touch R1 is engaged as soon as a live hostile AI has selected
+    // the player as its aim target. Do not wait for the aim meter to exceed 75%
+    // or impose a second distance gate: both can reject a real firefight before
+    // the target manager has finished building its lock candidate.
     bool has_engaged_enemy(std::size_t a){
         const auto h=pick_host(a);
-        const auto origin=h.position_e4(h.actor);
         for(const auto& candidate:h.candidates){
             if(candidate.object==0||h.object_id(candidate.object)!=candidate.id)continue;
             if(candidate.object==h.actor)continue;
@@ -1493,10 +1493,7 @@ struct CombatPlaySession::Impl {
             if(root[0]==0||root[1]==0||root[2]!=0)continue;
             if(!h.enemy(candidate.object)||h.kind_c4(candidate.object)!=2)continue;
             const auto threat=h.controller(candidate.object);
-            if(!threat||threat->aim_target!=h.actor||!(threat->progress>0.75F))continue;
-            const auto p=h.position_e4(candidate.object);
-            const float dx=p[0]-origin[0],dy=p[1]-origin[1],dz=p[2]-origin[2];
-            if((dx*dx+dy*dy)+dz*dz<200.0F)return true;
+            if(threat&&threat->aim_target==h.actor)return true;
         }
         return false;
     }
