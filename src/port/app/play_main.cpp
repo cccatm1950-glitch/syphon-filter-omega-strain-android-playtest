@@ -20151,7 +20151,8 @@ std::set<std::uint32_t> lan_joiner_authored;   // 134lt9: the joiner's authored 
                     CombatPlayInput combat_input;combat_input.square=gated.square_f9c;combat_input.r1=gated.r1_f90!=0.0F;
                     combat_input.touch_r1_tap=pad&&pad->pad.touch_r1_tap;
                     combat_input.touch_r1_latched=pad&&pad->pad.touch_r1_latched;
-                    combat_input.mission_active=mission_host!=nullptr&&!level_end_next.has_value();
+                    combat_input.mission_active=mission_host!=nullptr&&sim.game_end().state_50==0x0f&&
+                        !(gui_overlay_draw&&(gui_overlay_draw->loadout_pending||gui_overlay_draw->loadout_done_pending))&&!level_end_next.has_value();
                     combat_input.l1=gated.l1_f94!=0.0F;combat_input.dt=step_dt;
                     combat_input.now_ms=static_cast<std::uint32_t>(std::floor(elapsed*1000.0));
                     combat_input.dpad_right=gated.right_f88;
