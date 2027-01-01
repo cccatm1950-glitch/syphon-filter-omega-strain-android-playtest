@@ -1480,10 +1480,11 @@ struct CombatPlaySession::Impl {
         return h;
     }
 
-    // Combat-aware touch R1 is engaged as soon as a live hostile AI has selected
-    // the player as its aim target. Do not wait for the aim meter to exceed 75%
-    // or impose a second distance gate: both can reject a real firefight before
-    // the target manager has finished building its lock candidate.
+    // A live hostile is an active engagement if it has selected the player,
+    // or if the player already has that hostile locked. The latter matters for
+    // the hybrid touch gesture: the first tap acquires a lock; each later tap
+    // must cycle it immediately, even before the AI's aim controller reports
+    // the player as its target.
     bool has_engaged_enemy(std::size_t a){
         const auto h=pick_host(a);
         for(const auto& candidate:h.candidates){
@@ -1492,6 +1493,10 @@ struct CombatPlaySession::Impl {
             const auto root=h.root_bytes(candidate.object);
             if(root[0]==0||root[1]==0||root[2]!=0)continue;
             if(!h.enemy(candidate.object)||h.kind_c4(candidate.object)!=2)continue;
+            const bool already_locked=
+                (candidate.object==state.pick_c8.object&&candidate.id==state.pick_c8.id)||
+                (candidate.object==pad.lock_c0&&candidate.id==pad.lock_id_c4);
+            if(already_locked)return true;
             const auto threat=h.controller(candidate.object);
             if(threat&&threat->aim_target==h.actor)return true;
         }
