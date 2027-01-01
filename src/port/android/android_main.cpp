@@ -243,8 +243,14 @@ struct AndroidTouchFinger {
     std::uint16_t button = 0;
     std::size_t pressure = static_cast<std::size_t>(-1);
     std::size_t layout_control = static_cast<std::size_t>(-1);
+    std::int64_t down_time_ns = 0;
 };
 std::array<AndroidTouchFinger, 10> g_android_touch_fingers{};
+// Touch R1 uses hybrid targeting: a short tap latches lock, while a long press
+// remains momentary. This latch belongs only to the virtual touch pad.
+bool g_touch_r1_latched = false;
+bool g_touch_r1_tap_pending = false;
+constexpr std::int64_t touch_r1_tap_threshold_ns = 280'000'000LL;
 
 void publish_android_touch_state() {
     omega::Ds2Pad pad{};
@@ -287,11 +293,21 @@ void publish_android_touch_state() {
             }
         }
     }
+    pad.touch_r1_tap = g_touch_r1_tap_pending;
+    pad.touch_r1_latched = g_touch_r1_latched;
+    g_touch_r1_tap_pending = false;
+    if (g_touch_r1_latched) {
+        pad.held |= omega::ds2::r1;
+        pad.pressure[omega::ds2::p_r1] = 0xff;
+        overlay.pressed_buttons |= omega::ds2::r1;
+    }
     omega::set_android_virtual_gamepad_state(pad, axes_active);
     omega::gfx::set_android_touch_overlay_state(overlay);
 }
 void release_android_touch() {
     for (auto& finger : g_android_touch_fingers) finger = {};
+    g_touch_r1_latched = false;
+    g_touch_r1_tap_pending = false;
     omega::clear_android_virtual_gamepad_state();
     omega::gfx::set_android_touch_overlay_state({});
 }
@@ -404,6 +420,7 @@ int handle_android_input(android_app* app, AInputEvent* event) {
         const float y = AMotionEvent_getY(event, action_index);
         *finger = {};
         finger->id = id; finger->start_x = finger->x = x; finger->start_y = finger->y = y;
+        finger->down_time_ns = AMotionEvent_getEventTime(event);
         if (omega::gfx::android_touch_layout_edit_mode()) {
             const bool another_drag = std::any_of(g_android_touch_fingers.begin(), g_android_touch_fingers.end(),
                 [&](const AndroidTouchFinger& active) { return active.id >= 0 && active.id != id && active.role == TouchRole::layout_editor; });
@@ -480,6 +497,14 @@ int handle_android_input(android_app* app, AInputEvent* event) {
         if (action_index < AMotionEvent_getPointerCount(event)) {
             if (auto* finger = find_finger(AMotionEvent_getPointerId(event, action_index))) {
                 const bool layout_drag = finger->role == TouchRole::layout_editor;
+                if (!layout_drag && finger->button == omega::ds2::r1) {
+                    const std::int64_t held_ns = std::max<std::int64_t>(0,
+                        AMotionEvent_getEventTime(event) - finger->down_time_ns);
+                    if (held_ns < touch_r1_tap_threshold_ns) {
+                        g_touch_r1_latched = !g_touch_r1_latched;
+                        g_touch_r1_tap_pending = true;
+                    }
+                }
                 *finger = {};
                 if (layout_drag) omega::gfx::touch_layout::set_settings_from_editor(omega::gfx::touch_layout::get_settings());
                 else if (omega::gfx::android_touch_layout_edit_mode()) {

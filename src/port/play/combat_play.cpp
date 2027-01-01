@@ -89,6 +89,8 @@ struct CombatPlaySession::Impl {
     PadWeaponState pad;
     PlayerTargetingState state;
     std::vector<TargetHandle> recent;              // input +ec
+    // Android touch R1 keeps target lock engaged while hostile AI is actively aiming at the player.
+    bool touch_r1_combat_auto_lock{};
     std::vector<float> shake;                      // actor +352c
     std::int32_t fp{};
     std::vector<CombatBackpack> backpacks;
@@ -1478,6 +1480,29 @@ struct CombatPlaySession::Impl {
         return h;
     }
 
+    // A live hostile is an active engagement if it has selected the player,
+    // or if the player already has that hostile locked. The latter matters for
+    // the hybrid touch gesture: the first tap acquires a lock; each later tap
+    // must cycle it immediately, even before the AI's aim controller reports
+    // the player as its target.
+    bool has_engaged_enemy(std::size_t a){
+        const auto h=pick_host(a);
+        for(const auto& candidate:h.candidates){
+            if(candidate.object==0||h.object_id(candidate.object)!=candidate.id)continue;
+            if(candidate.object==h.actor)continue;
+            const auto root=h.root_bytes(candidate.object);
+            if(root[0]==0||root[1]==0||root[2]!=0)continue;
+            if(!h.enemy(candidate.object)||h.kind_c4(candidate.object)!=2)continue;
+            const bool already_locked=
+                (candidate.object==state.pick_c8.object&&candidate.id==state.pick_c8.id)||
+                (candidate.object==pad.lock_c0&&candidate.id==pad.lock_id_c4);
+            if(already_locked)return true;
+            const auto threat=h.controller(candidate.object);
+            if(threat&&threat->aim_target==h.actor)return true;
+        }
+        return false;
+    }
+
     std::array<float,2> aim_update(std::size_t a,std::uint64_t target,std::int32_t item,std::int32_t subtarget){
         auto& s=world.actor(a);
         WeaponAimInput in;
@@ -1685,7 +1710,28 @@ struct CombatPlaySession::Impl {
         const auto released=update_target_markers(hud,registered,world.actor(a).handle(),pad,state,hh);   // 0022c210
         frame.hud_none.push_back(released);
         if(config.lock_hud)for(std::size_t i=0;i<released;++i){TargetingEvent n;n.type=TargetingEvent::Type::hud_none_280;config.lock_hud(n);}
-        const auto events=run_player_targeting(pad,state,input.r1,input.l1,input.dt,targeting_host(a));         // 00247d60
+        bool r1=input.r1;
+        // Outside active mission play, the Android touch R1 remains a plain tap toggle.
+        // Clear the mission-only override so it cannot leak into menus, briefing, loadout, or debrief.
+        if(!input.mission_active)touch_r1_combat_auto_lock=false;
+        const bool engaged=input.mission_active&&has_engaged_enemy(a);
+        if(input.mission_active&&input.touch_r1_tap){
+            if(engaged){
+                // The first tap acquires combat auto-lock; each later tap cycles targets.
+                // Do not gate acquisition on touch_r1_latched: the Android gesture has
+                // already toggled that bit on the first tap.
+                if(!touch_r1_combat_auto_lock)touch_r1_combat_auto_lock=true;
+                state.r1_a8=0;
+                state.recheck_failed_bc=0;
+            }else{
+                touch_r1_combat_auto_lock=false;
+            }
+        }
+        if(input.mission_active&&touch_r1_combat_auto_lock){
+            if(engaged)r1=true;
+            else touch_r1_combat_auto_lock=false;
+        }
+        const auto events=run_player_targeting(pad,state,r1,input.l1,input.dt,targeting_host(a));         // 00247d60
         for(const auto& e:events){
             frame.targeting.push_back(e);
             using T=TargetingEvent::Type;
